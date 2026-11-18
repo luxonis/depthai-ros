@@ -19,12 +19,20 @@
 #include "depthai_ros_driver/dai_nodes/sensors/sensor_wrapper.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/stereo.hpp"
 
+namespace {
+std::shared_ptr<dai::Device> openTestDevice(const char* deviceId) {
+    // Each case boots its own pipeline. Give the previous USB session time to
+    // disconnect before opening another XLink stream on the same device.
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    return std::make_shared<dai::Device>(dai::DeviceInfo(deviceId));
+}
+}  // namespace
+
 TEST(OutputRotationDevice, PreservesDepthAndOutputGeometry) {
     const auto* deviceId = std::getenv("DEPTHAI_ROTATION_TEST_DEVICE");
     if(!deviceId) GTEST_SKIP() << "Set DEPTHAI_ROTATION_TEST_DEVICE to run the hardware rotation test";
     for(auto type : {dai::ImgFrame::Type::GRAY8, dai::ImgFrame::Type::RAW16, dai::ImgFrame::Type::BGR888i}) {
-        std::this_thread::sleep_for(std::chrono::seconds(3));
-        auto device = std::make_shared<dai::Device>(dai::DeviceInfo(deviceId));
+        auto device = openTestDevice(deviceId);
         auto pipeline = std::make_shared<dai::Pipeline>(device);
         // A pass-through manip gives the test a device output to rotate.
         auto source = pipeline->create<dai::node::ImageManip>();
@@ -102,8 +110,7 @@ TEST(OutputRotationDevice, RotatesBeforeInference) {
     const auto* model = std::getenv("DEPTHAI_ROTATION_TEST_MODEL");
     if(!deviceId || !model) GTEST_SKIP() << "Set DEPTHAI_ROTATION_TEST_DEVICE and DEPTHAI_ROTATION_TEST_MODEL";
     for(int degrees : {90, 180, 270}) {
-        std::this_thread::sleep_for(std::chrono::seconds(3));
-        auto device = std::make_shared<dai::Device>(dai::DeviceInfo(deviceId));
+        auto device = openTestDevice(deviceId);
         auto pipeline = std::make_shared<dai::Pipeline>(device);
         auto camera = pipeline->create<dai::node::Camera>()->build(dai::CameraBoardSocket::CAM_A);
         auto network = pipeline->create<dai::node::DetectionNetwork>();
@@ -137,7 +144,7 @@ TEST(OutputRotationDevice, RotatesBeforeInference) {
 TEST(OutputRotationDevice, NativeNodesProduceRotatedGeometry) {
     const auto* deviceId = std::getenv("DEPTHAI_ROTATION_TEST_DEVICE");
     if(!deviceId) GTEST_SKIP() << "Set DEPTHAI_ROTATION_TEST_DEVICE";
-    auto device = std::make_shared<dai::Device>(dai::DeviceInfo(deviceId));
+    auto device = openTestDevice(deviceId);
     auto pipeline = std::make_shared<dai::Pipeline>(device);
     auto depthSource = pipeline->create<dai::node::ImageManip>();
     auto colorSource = pipeline->create<dai::node::ImageManip>();
@@ -242,7 +249,7 @@ TEST(OutputRotationDevice, TracksRotatedImages) {
     if(!deviceId) GTEST_SKIP() << "Set DEPTHAI_ROTATION_TEST_DEVICE";
     for(int degrees : {90, 180, 270}) {
         SCOPED_TRACE(degrees);
-        auto device = std::make_shared<dai::Device>(dai::DeviceInfo(deviceId));
+        auto device = openTestDevice(deviceId);
         auto pipeline = std::make_shared<dai::Pipeline>(device);
         depthai_ros_driver::dai_nodes::sensor_helpers::OutputRotation rotation(pipeline, degrees);
         rotation.configure(640, 384);
@@ -300,7 +307,7 @@ TEST(OutputRotationDevice, StereoInputsKeepNativeOrientation) {
             rclcpp::shutdown();
         }
     } shutdown;
-    auto device = std::make_shared<dai::Device>(dai::DeviceInfo(deviceId));
+    auto device = openTestDevice(deviceId);
     for(int angle : {0, 180}) {
         SCOPED_TRACE(angle);
         auto node =
