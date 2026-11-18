@@ -72,7 +72,7 @@ ImagePublisher::ImagePublisher(std::shared_ptr<rclcpp::Node> node,
         encoder = createEncoder(pipeline, encoderConfig);
         if(pipeline->getDefaultDevice()->getPlatform() == dai::Platform::RVC4) {
             // RVC4's encoder accepts NV12 only, including for MJPEG. Rectified
-            // images and disparity are GRAY8; keep the conversion on the
+            // images and disparity need conversion; keep it on the
             // encoding branch so raw consumers retain their original format.
             state->encoderInput = pipeline->create<dai::node::ImageManip>();
             state->encoderInput->setRunOnHost(false);
@@ -100,6 +100,8 @@ void ImagePublisher::setup(std::shared_ptr<dai::Device> device, const utils::Img
         state->disparityInput->inputs["in"].setBlocking(false);
         state->disparityInput->inputs["in"].setMaxSize(1);
         state->disparityInput->setScript(R"(
+# Saturate any disparity above the 8-bit transport range.
+clamp = bytes(0 if high < 64 else 255 for high in range(256))
 while True:
     frame = node.io['in'].get()
     if frame.getType() != ImgFrame.Type.RAW16:
@@ -107,13 +109,15 @@ while True:
         continue
     width, height = frame.getWidth(), frame.getHeight()
     stride = frame.getStride()
-    source = frame.getData()
-    data = bytearray(width * height)
-    for y in range(height):
-        row = y * stride
-        for x in range(width):
-            offset = row + x * 2
-            data[y * width + x] = min(255, (source[offset] + source[offset + 1] * 256) // 64)
+    source = bytes(frame.getData())[:stride * height]
+    # Shift all little-endian words in native code, then take each low byte.
+    # Bits crossing a word boundary land in the discarded high byte. This
+    # avoids a Python loop over every pixel on the device.
+    shifted = (int.from_bytes(source, 'little') >> 6).to_bytes(len(source), 'little')[::2]
+    overflow = source[1::2].translate(clamp)
+    data = (int.from_bytes(shifted, 'little') | int.from_bytes(overflow, 'little')).to_bytes(len(shifted), 'little')
+    if stride != width * 2:
+        data = b''.join(data[y * (stride // 2):y * (stride // 2) + width] for y in range(height))
     result = ImgFrame(width * height)
     result.setMetadata(frame)
     result.setWidth(width)

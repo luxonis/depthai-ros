@@ -1,8 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdlib>
-#include <thread>
 #include <opencv2/imgcodecs.hpp>
+#include <thread>
 
 #include "depthai/device/Device.hpp"
 #include "depthai/pipeline/Pipeline.hpp"
@@ -74,10 +75,10 @@ TEST(ImagePublisherLink, Rvc4DisparityEncodingPreservesValuesAndRawConsumers) {
     {
         auto node = std::make_shared<rclcpp::Node>("disparity_encoder_test", rclcpp::NodeOptions().context(context));
         auto pipeline = std::make_shared<dai::Pipeline>(device);
-        auto source = pipeline->create<dai::node::ImageManip>();
-        source->setRunOnHost(false);
-        source->setMaxOutputFrameSize(640 * 384 * 2);
-        auto input = source->inputImage.createInputQueue();
+        constexpr int width = 640, height = 384, padding = 8;
+        auto source = pipeline->create<dai::node::Script>();
+        source->setScript("while True:\n    node.io['out'].send(node.io['in'].get())\n");
+        auto input = source->inputs["in"].createInputQueue();
         auto raw = pipeline->create<dai::node::Script>();
         raw->setScript("while True:\n    node.io['out'].send(node.io['in'].get())\n");
         auto transport = pipeline->create<dai::node::Script>();
@@ -85,13 +86,13 @@ TEST(ImagePublisherLink, Rvc4DisparityEncodingPreservesValuesAndRawConsumers) {
         depthai_ros_driver::utils::VideoEncoderConfig encoding;
         encoding.enabled = true;
         encoding.quality = 100;
-        depthai_ros_driver::dai_nodes::sensor_helpers::ImagePublisher publisher(node, pipeline, "test", &source->out, true, false, encoding);
+        depthai_ros_driver::dai_nodes::sensor_helpers::ImagePublisher publisher(node, pipeline, "test", &source->outputs["out"], true, false, encoding);
         depthai_ros_driver::utils::ImgConverterConfig converter;
         converter.tfPrefix = "left_optical";
         converter.isStereo = converter.lowBandwidth = converter.outputDisparity = true;
         depthai_ros_driver::utils::ImgPublisherConfig config;
-        config.width = 640;
-        config.height = 384;
+        config.width = width;
+        config.height = height;
         config.socket = dai::CameraBoardSocket::CAM_B;
         config.topicName = "/test_disparity";
         config.publishCompressed = true;
@@ -101,17 +102,24 @@ TEST(ImagePublisherLink, Rvc4DisparityEncodingPreservesValuesAndRawConsumers) {
         auto rawQueue = raw->outputs["out"].createOutputQueue();
         auto encodedQueue = transport->outputs["out"].createOutputQueue();
         pipeline->start();
-        cv::Mat expected(384, 640, CV_8UC1);
-        for(int y = 0; y < expected.rows; ++y)
-            for(int x = 0; x < expected.cols; ++x) expected.at<uint8_t>(y, x) = 16 + (x / 80) * 16;
-        cv::Mat pixels;
-        expected.convertTo(pixels, CV_16UC1, 64);
+        // Cover every RAW16 value, saturation and padded input rows. The
+        // independent per-pixel reference is compared with the decoded JPEG.
+        cv::Mat storage(height, width + padding, CV_16UC1, cv::Scalar(12345));
+        cv::Mat pixels = storage(cv::Rect(0, 0, width, height));
+        cv::Mat expected(height, width, CV_8UC1);
+        for(int y = 0; y < height; ++y) {
+            for(int x = 0; x < width; ++x) {
+                pixels.at<uint16_t>(y, x) = (y * width + x) % 65536;
+                expected.at<uint8_t>(y, x) = std::min(255, int(pixels.at<uint16_t>(y, x)) / 64);
+            }
+        }
         auto frame = std::make_shared<dai::ImgFrame>();
         frame->setType(dai::ImgFrame::Type::RAW16);
-        frame->setWidth(640);
-        frame->setHeight(384);
+        frame->setWidth(width);
+        frame->setHeight(height);
         frame->setStride(pixels.step);
-        frame->setData(std::vector<uint8_t>(pixels.data, pixels.data + pixels.total() * pixels.elemSize()));
+        frame->transformation = dai::ImgTransformation(width, height);
+        frame->setData(std::vector<uint8_t>(storage.data, storage.data + storage.total() * storage.elemSize()));
         frame->setSequenceNum(17);
         frame->setTimestamp(std::chrono::steady_clock::now());
         input->send(frame);
