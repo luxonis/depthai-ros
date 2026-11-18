@@ -5,6 +5,7 @@ from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
     IncludeLaunchDescription,
+    GroupAction,
     OpaqueFunction,
 )
 from launch.conditions import IfCondition
@@ -203,37 +204,40 @@ def launch_setup(context, *args, **kwargs):
             output="log",
             arguments=["-d", LaunchConfiguration("rviz_config")],
         ),
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(
-                os.path.join(urdf_launch_dir, "urdf_launch.py")
+        # Description arguments must not become defaults for the next camera.
+        GroupAction(actions=[
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    os.path.join(urdf_launch_dir, "urdf_launch.py")
+                ),
+                launch_arguments={
+                    "namespace": namespace,
+                    "rsp_name": name,
+                    "tf_prefix": tf_prefix,
+                    "camera_model": camera_model,
+                    "base_frame": name,
+                    "parent_frame": parent_frame,
+                    "cam_pos_x": cam_pos_x,
+                    "cam_pos_y": cam_pos_y,
+                    "cam_pos_z": cam_pos_z,
+                    "cam_roll": cam_roll,
+                    "cam_pitch": cam_pitch,
+                    "cam_yaw": cam_yaw,
+                    "use_composition": use_composition,
+                    "use_base_descr": publish_tf_from_calibration,
+                    # Defer IMU selection until the device is connected in calibration mode.
+                    "has_imu": "false" if publish_tf_from_calibration.perform(context) == "true" else "auto",
+                    "imu_sensor": "" if publish_tf_from_calibration.perform(context) == "true" else imu_sensor,
+                    "imu_frame": resolved_imu_frame,
+                    "pose_source": pose_source,
+                    "model_selection": model_selection,
+                    "fallback_model": fallback_model,
+                    "mesh_model": mesh_model,
+                    "legacy_frame_aliases": legacy_frame_aliases,
+                    "rs_compat": rs_compat,
+                }.items(),
             ),
-            launch_arguments={
-                "namespace": namespace,
-                "rsp_name": name,
-                "tf_prefix": tf_prefix,
-                "camera_model": camera_model,
-                "base_frame": name,
-                "parent_frame": parent_frame,
-                "cam_pos_x": cam_pos_x,
-                "cam_pos_y": cam_pos_y,
-                "cam_pos_z": cam_pos_z,
-                "cam_roll": cam_roll,
-                "cam_pitch": cam_pitch,
-                "cam_yaw": cam_yaw,
-                "use_composition": use_composition,
-                "use_base_descr": publish_tf_from_calibration,
-                # Defer IMU selection until the device is connected in calibration mode.
-                "has_imu": "false" if publish_tf_from_calibration.perform(context) == "true" else "auto",
-                "imu_sensor": "" if publish_tf_from_calibration.perform(context) == "true" else imu_sensor,
-                "imu_frame": resolved_imu_frame,
-                "pose_source": pose_source,
-                "model_selection": model_selection,
-                "fallback_model": fallback_model,
-                "mesh_model": mesh_model,
-                "legacy_frame_aliases": legacy_frame_aliases,
-                "rs_compat": rs_compat,
-            }.items(),
-        ),
+        ], scoped=True),
         ComposableNodeContainer(
             name=f"{name}_container",
             namespace=namespace,

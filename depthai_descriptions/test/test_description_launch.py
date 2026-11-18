@@ -1,12 +1,16 @@
 import importlib.util
+import logging
 import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from launch import LaunchContext
-from launch.actions import DeclareLaunchArgument
+from launch import LaunchContext, LaunchDescription, LaunchService
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch_ros.actions import Node, ComposableNodeContainer
+from launch_ros.descriptions import ComposableNode
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,6 +27,44 @@ def load_launch(package, filename):
 
 
 class DescriptionLaunchTest(unittest.TestCase):
+    def test_multiple_driver_includes_keep_independent_default_prefixes(self):
+        path = ROOT / 'depthai_ros_driver/launch/driver.launch.py'
+        if not path.is_file():
+            self.skipTest('Driver launch source is unavailable')
+        prefixes = []
+
+        def record_node(**kwargs):
+            if kwargs.get('plugin') == 'depthai_ros_driver::Driver':
+                params = next(p['driver'] for p in kwargs['parameters'] if isinstance(p, dict) and 'driver' in p)
+                prefixes.append(params['i_tf_prefix'])
+            return ComposableNode(**kwargs)
+
+        cases = [
+            ([IncludeLaunchDescription(PythonLaunchDescriptionSource(str(path)),
+              launch_arguments={'name': name, 'rsp_use_composition': 'false', 'use_rviz': 'false'}.items())
+              for name in ('front', 'rear')], ['front', 'rear']),
+            ([IncludeLaunchDescription(PythonLaunchDescriptionSource(str(path)),
+              launch_arguments={'name': 'front', 'tf_prefix': 'custom',
+                                'rsp_use_composition': 'false', 'use_rviz': 'false'}.items())], ['custom']),
+            ([IncludeLaunchDescription(PythonLaunchDescriptionSource(str(path.parent / 'example_multicam.launch.py')),
+              launch_arguments={'camera_names': 'front,rear', 'rgbd_name': '',
+                                'rsp_use_composition': 'false', 'use_rviz': 'false'}.items())], ['front', 'rear']),
+        ]
+        # Execute the real include/scoping actions and description expansion;
+        # only starting ROS processes is suppressed in this device-free regression.
+        for includes, expected in cases:
+            prefixes.clear()
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as logs, \
+                 patch.dict(os.environ, ROS_LOG_DIR=logs), \
+                 patch('launch.logging.get_logger', return_value=logging.getLogger(__name__)), \
+                 patch('launch_ros.actions.Node.execute', return_value=None), \
+                 patch('launch_ros.actions.ComposableNodeContainer.execute', return_value=None), \
+                 patch('launch_ros.descriptions.ComposableNode', side_effect=record_node):
+                service = LaunchService()
+                service.include_launch_description(LaunchDescription(includes))
+                self.assertEqual(service.run(), 0)
+            self.assertEqual(prefixes, expected)
+
     def context(self, module, **values):
         context = LaunchContext()
         context.launch_configurations.update(values)
