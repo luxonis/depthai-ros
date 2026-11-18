@@ -5,6 +5,7 @@
     left:
       i_publish_topic: true
     stereo:
+      i_aligned: false
       i_output_disparity: true
       i_subpixel: true
       i_board_socket_id: 1

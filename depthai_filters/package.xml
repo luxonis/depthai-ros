@@ -20,6 +20,12 @@
   <depend>visualization_msgs</depend>
   <depend>depthai_ros_msgs</depend>
 
+  <test_depend>ament_cmake_ros</test_depend>
+  <test_depend>launch_testing_ament_cmake</test_depend>
+  <test_depend>rclpy</test_depend>
+  <test_depend>rcl_interfaces</test_depend>
+  <test_depend>python3-numpy</test_depend>
+
   <export>
     <build_type>ament_cmake</build_type>
   </export>

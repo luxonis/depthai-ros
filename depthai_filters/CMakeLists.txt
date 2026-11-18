@@ -47,4 +47,10 @@ install(
 install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
 ament_export_include_directories(include/${PROJECT_NAME})
 
+if(BUILD_TESTING)
+  find_package(launch_testing_ament_cmake REQUIRED)
+  find_package(ament_cmake_ros REQUIRED)
+  add_launch_test(test/test_wls_units.py RUNNER "${ament_cmake_ros_DIR}/run_test_isolated.py" TIMEOUT 90)
+endif()
+
 ament_package()
