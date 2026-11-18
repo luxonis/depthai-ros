@@ -163,6 +163,8 @@ if(BUILD_TESTING AND TEST_DEPTHAI_ROS_DRIVER)
   target_link_libraries(release340_compatibility_test ${PROJECT_NAME})
   ament_add_gtest(output_rotation_device_test test/OutputRotationDeviceTest.cpp TIMEOUT 180)
   target_link_libraries(output_rotation_device_test ${PROJECT_NAME})
+  ament_add_gtest(driver_lifecycle_test test/DriverLifecycleTest.cpp TIMEOUT 30)
+  target_link_libraries(driver_lifecycle_test ${PROJECT_NAME})
   # Integration tests
   find_package(ament_cmake_ros REQUIRED)
   find_package(launch_testing_ament_cmake REQUIRED)

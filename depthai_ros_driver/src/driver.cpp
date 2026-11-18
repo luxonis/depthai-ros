@@ -25,11 +25,17 @@ struct DriverState {
 
 Driver::Driver(const rclcpp::NodeOptions& options) : rclcpp::Node("driver", options) {
     //  Since we cannot use shared_from this before the object is initialized, we need to use a timer to start the device.
-    rclcpp::on_shutdown([this]() { stop(); }, options.context());
     // to prevent starting multiple times when not using static executor
     if(!starting) {
         startTimer = this->create_wall_timer(std::chrono::seconds(1), [this]() {
             starting = true;
+            // A component may be unloaded before its ROS context shuts down.
+            // Register after shared ownership exists and never retain a raw
+            // pointer (or keep the component alive through its own context).
+            std::weak_ptr<Driver> weakSelf = std::static_pointer_cast<Driver>(shared_from_this());
+            rclcpp::on_shutdown([weakSelf]() {
+                if(auto driver = weakSelf.lock()) driver->stop();
+            }, get_node_base_interface()->get_context());
             start();
             srvGroup = this->create_callback_group(rclcpp::CallbackGroupType::Reentrant);
 
