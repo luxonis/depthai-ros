@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <cstdlib>
+#include <thread>
+#include <opencv2/imgcodecs.hpp>
 
 #include "depthai/device/Device.hpp"
 #include "depthai/pipeline/Pipeline.hpp"
+#include "depthai/pipeline/datatype/EncodedFrame.hpp"
 #include "depthai/pipeline/node/ImageManip.hpp"
 #include "depthai/pipeline/node/Script.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/img_pub.hpp"
@@ -45,11 +48,89 @@ TEST(ImagePublisherLink, RawConsumersRemainUnencodedAndTransportCanSelectPackets
             if(encode) {
                 const auto encoder = sourceOf(transport->id);
                 EXPECT_NE(encoder, source->id);
-                EXPECT_EQ(sourceOf(encoder), source->id);
+                const auto encoderInput = sourceOf(encoder);
+                if(device->getPlatform() == dai::Platform::RVC4) {
+                    EXPECT_NE(encoderInput, source->id);
+                    EXPECT_EQ(sourceOf(encoderInput), source->id);
+                } else {
+                    EXPECT_EQ(encoderInput, source->id);
+                }
             } else {
                 EXPECT_EQ(sourceOf(transport->id), source->id);
             }
         }
+    }
+    context->shutdown("test complete");
+}
+
+TEST(ImagePublisherLink, Rvc4DisparityEncodingPreservesValuesAndRawConsumers) {
+    const auto* deviceId = std::getenv("DEPTHAI_ROTATION_TEST_DEVICE");
+    if(!deviceId) GTEST_SKIP() << "Select a device explicitly";
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    auto device = std::make_shared<dai::Device>(dai::DeviceInfo(deviceId));
+    if(device->getPlatform() != dai::Platform::RVC4) GTEST_SKIP() << "RVC4 disparity encoding regression";
+    auto context = std::make_shared<rclcpp::Context>();
+    context->init(0, nullptr);
+    {
+        auto node = std::make_shared<rclcpp::Node>("disparity_encoder_test", rclcpp::NodeOptions().context(context));
+        auto pipeline = std::make_shared<dai::Pipeline>(device);
+        auto source = pipeline->create<dai::node::ImageManip>();
+        source->setRunOnHost(false);
+        source->setMaxOutputFrameSize(640 * 384 * 2);
+        auto input = source->inputImage.createInputQueue();
+        auto raw = pipeline->create<dai::node::Script>();
+        raw->setScript("while True:\n    node.io['out'].send(node.io['in'].get())\n");
+        auto transport = pipeline->create<dai::node::Script>();
+        transport->setScript("while True:\n    node.io['out'].send(node.io['in'].get())\n");
+        depthai_ros_driver::utils::VideoEncoderConfig encoding;
+        encoding.enabled = true;
+        encoding.quality = 100;
+        depthai_ros_driver::dai_nodes::sensor_helpers::ImagePublisher publisher(node, pipeline, "test", &source->out, true, false, encoding);
+        depthai_ros_driver::utils::ImgConverterConfig converter;
+        converter.tfPrefix = "left_optical";
+        converter.isStereo = converter.lowBandwidth = converter.outputDisparity = true;
+        depthai_ros_driver::utils::ImgPublisherConfig config;
+        config.width = 640;
+        config.height = 384;
+        config.socket = dai::CameraBoardSocket::CAM_B;
+        config.topicName = "/test_disparity";
+        config.publishCompressed = true;
+        publisher.setup(device, converter, config);
+        publisher.linkImage(raw->inputs["in"]);
+        publisher.linkEncoded(transport->inputs["in"]);
+        auto rawQueue = raw->outputs["out"].createOutputQueue();
+        auto encodedQueue = transport->outputs["out"].createOutputQueue();
+        pipeline->start();
+        cv::Mat expected(384, 640, CV_8UC1);
+        for(int y = 0; y < expected.rows; ++y)
+            for(int x = 0; x < expected.cols; ++x) expected.at<uint8_t>(y, x) = 16 + (x / 80) * 16;
+        cv::Mat pixels;
+        expected.convertTo(pixels, CV_16UC1, 64);
+        auto frame = std::make_shared<dai::ImgFrame>();
+        frame->setType(dai::ImgFrame::Type::RAW16);
+        frame->setWidth(640);
+        frame->setHeight(384);
+        frame->setStride(pixels.step);
+        frame->setData(std::vector<uint8_t>(pixels.data, pixels.data + pixels.total() * pixels.elemSize()));
+        frame->setSequenceNum(17);
+        frame->setTimestamp(std::chrono::steady_clock::now());
+        input->send(frame);
+        bool timedOut = false;
+        const auto original = rawQueue->get<dai::ImgFrame>(std::chrono::seconds(10), timedOut);
+        ASSERT_FALSE(timedOut);
+        ASSERT_NE(original, nullptr);
+        EXPECT_EQ(original->getType(), dai::ImgFrame::Type::RAW16);
+        EXPECT_EQ(cv::norm(original->getFrame(), pixels, cv::NORM_INF), 0);
+        const auto encoded = encodedQueue->get<dai::EncodedFrame>(std::chrono::seconds(10), timedOut);
+        ASSERT_FALSE(timedOut);
+        ASSERT_NE(encoded, nullptr);
+        EXPECT_EQ(encoded->getTimestamp(), original->getTimestamp());
+        auto bytes = encoded->getData();
+        cv::Mat decoded = cv::imdecode(cv::Mat(1, bytes.size(), CV_8UC1, bytes.data()), cv::IMREAD_GRAYSCALE);
+        ASSERT_EQ(decoded.size(), expected.size());
+        EXPECT_LT(cv::norm(decoded, expected, cv::NORM_INF), 4);
+        pipeline->stop();
+        pipeline->wait();
     }
     context->shutdown("test complete");
 }

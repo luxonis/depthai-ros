@@ -8,6 +8,8 @@
 #include "camera_info_manager/camera_info_manager.hpp"
 #include "depthai/device/Device.hpp"
 #include "depthai/pipeline/Pipeline.hpp"
+#include "depthai/pipeline/node/ImageManip.hpp"
+#include "depthai/pipeline/node/Script.hpp"
 #include "depthai/pipeline/node/VideoEncoder.hpp"
 #include "depthai/properties/VideoEncoderProperties.hpp"
 #include "depthai_bridge/ImageConverter.hpp"
@@ -25,6 +27,8 @@ namespace dai_nodes {
 namespace sensor_helpers {
 namespace {
 struct ImagePublisherState {
+    std::shared_ptr<dai::node::ImageManip> encoderInput;
+    std::shared_ptr<dai::node::Script> disparityInput;
     std::shared_ptr<OutputRotation> rotation;
     std::mutex rotatedInfoMutex;
     std::optional<std::pair<sensor_msgs::msg::CameraInfo, sensor_msgs::msg::CameraInfo>> rotatedInfo;
@@ -66,7 +70,18 @@ ImagePublisher::ImagePublisher(std::shared_ptr<rclcpp::Node> node,
     }
     if(encoderConfig.enabled) {
         encoder = createEncoder(pipeline, encoderConfig);
-        this->out->link(encoder->input);
+        if(pipeline->getDefaultDevice()->getPlatform() == dai::Platform::RVC4) {
+            // RVC4's encoder accepts NV12 only, including for MJPEG. Rectified
+            // images and disparity are GRAY8; keep the conversion on the
+            // encoding branch so raw consumers retain their original format.
+            state->encoderInput = pipeline->create<dai::node::ImageManip>();
+            state->encoderInput->setRunOnHost(false);
+            state->encoderInput->initialConfig->setFrameType(dai::ImgFrame::Type::NV12);
+            this->out->link(state->encoderInput->inputImage);
+            state->encoderInput->out.link(encoder->input);
+        } else {
+            this->out->link(encoder->input);
+        }
     }
 } catch(...) {
     detail::eraseAbiState(this);
@@ -76,6 +91,42 @@ void ImagePublisher::setup(std::shared_ptr<dai::Device> device, const utils::Img
     auto state = detail::abiState<ImagePublisherState>(this);
     convConfig = convConf;
     pubConfig = pubConf;
+    if(state->encoderInput) state->encoderInput->setMaxOutputFrameSize(pubConfig.width * pubConfig.height * 3);
+    if(state->encoderInput && convConfig.isStereo && !state->disparityInput) {
+        // RVC4 StereoDepth emits Q6 RAW16 disparity even with subpixel disabled.
+        // ImageManip cannot convert RAW16 to NV12. Normalize only the encoding
+        // branch; raw consumers must retain the native disparity and metadata.
+        state->disparityInput = state->encoderInput->getParentPipeline().create<dai::node::Script>();
+        state->disparityInput->inputs["in"].setBlocking(false);
+        state->disparityInput->inputs["in"].setMaxSize(1);
+        state->disparityInput->setScript(R"(
+while True:
+    frame = node.io['in'].get()
+    if frame.getType() != ImgFrame.Type.RAW16:
+        node.io['out'].send(frame)
+        continue
+    width, height = frame.getWidth(), frame.getHeight()
+    stride = frame.getStride()
+    source = frame.getData()
+    data = bytearray(width * height)
+    for y in range(height):
+        row = y * stride
+        for x in range(width):
+            offset = row + x * 2
+            data[y * width + x] = min(255, (source[offset] + source[offset + 1] * 256) // 64)
+    result = ImgFrame(width * height)
+    result.setMetadata(frame)
+    result.setWidth(width)
+    result.setHeight(height)
+    result.setStride(width)
+    result.setType(ImgFrame.Type.GRAY8)
+    result.setData(data)
+    node.io['out'].send(result)
+)");
+        out->unlink(state->encoderInput->inputImage);
+        out->link(state->disparityInput->inputs["in"]);
+        state->disparityInput->outputs["out"].link(state->encoderInput->inputImage);
+    }
     if(state->rotation) {
         const int encoderHeightMultiple =
             encoder && device->getPlatform() == dai::Platform::RVC2 ? (encConfig.profile == dai::VideoEncoderProperties::Profile::MJPEG ? 2 : 8) : 0;
