@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <opencv2/imgcodecs.hpp>
 #include <thread>
+#include <utility>
 
 #include "depthai/device/Device.hpp"
 #include "depthai/pipeline/Pipeline.hpp"
@@ -22,16 +23,19 @@ TEST(ImagePublisherLink, RawConsumersRemainUnencodedAndTransportCanSelectPackets
     {
         auto node = std::make_shared<rclcpp::Node>("publisher_link_test", rclcpp::NodeOptions().context(context));
         node->declare_parameter("driver.i_output_rotation_deg", 0);
-        for(bool encode : {false, true}) {
+        for(const auto& [encode, inputIsNV12] : {std::pair{false, false}, std::pair{true, false}, std::pair{true, true}}) {
             SCOPED_TRACE(encode);
+            SCOPED_TRACE(inputIsNV12);
             auto pipeline = std::make_shared<dai::Pipeline>(device);
             auto source = pipeline->create<dai::node::ImageManip>();
+            if(inputIsNV12) source->initialConfig->setFrameType(dai::ImgFrame::Type::NV12);
             auto raw = pipeline->create<dai::node::Script>();
             auto image = pipeline->create<dai::node::Script>();
             auto transport = pipeline->create<dai::node::Script>();
             depthai_ros_driver::utils::VideoEncoderConfig config;
             config.enabled = encode;
-            depthai_ros_driver::dai_nodes::sensor_helpers::ImagePublisher publisher(node, pipeline, "test", &source->out, false, false, config);
+            depthai_ros_driver::dai_nodes::sensor_helpers::ImagePublisher publisher(
+                node, pipeline, "test", &source->out, false, false, config, nullptr, false, inputIsNV12);
             publisher.link(raw->inputs["in"]);
             publisher.linkImage(image->inputs["in"]);
             publisher.linkEncoded(transport->inputs["in"]);
@@ -50,7 +54,7 @@ TEST(ImagePublisherLink, RawConsumersRemainUnencodedAndTransportCanSelectPackets
                 const auto encoder = sourceOf(transport->id);
                 EXPECT_NE(encoder, source->id);
                 const auto encoderInput = sourceOf(encoder);
-                if(device->getPlatform() == dai::Platform::RVC4) {
+                if(device->getPlatform() == dai::Platform::RVC4 && !inputIsNV12) {
                     EXPECT_NE(encoderInput, source->id);
                     EXPECT_EQ(sourceOf(encoderInput), source->id);
                 } else {

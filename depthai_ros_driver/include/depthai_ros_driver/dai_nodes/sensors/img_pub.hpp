@@ -80,6 +80,18 @@ class ImagePublisher {
                    std::shared_ptr<OutputRotation> inputRotation,
                    bool sensorRotated = false);
 
+    /// Set inputIsNV12 only when the source explicitly requests NV12 frames.
+    ImagePublisher(std::shared_ptr<rclcpp::Node> node,
+                   std::shared_ptr<dai::Pipeline> pipeline,
+                   const std::string& qName,
+                   dai::Node::Output* out,
+                   bool synced,
+                   bool ipcEnabled,
+                   const utils::VideoEncoderConfig& encoderConfig,
+                   std::shared_ptr<OutputRotation> inputRotation,
+                   bool sensorRotated,
+                   bool inputIsNV12);
+
     ~ImagePublisher();
     /**
      * @brief Setup the image publisher

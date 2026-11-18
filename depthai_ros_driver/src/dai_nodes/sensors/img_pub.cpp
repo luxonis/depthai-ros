@@ -54,7 +54,19 @@ ImagePublisher::ImagePublisher(std::shared_ptr<rclcpp::Node> node,
                                bool ipcEnabled,
                                const utils::VideoEncoderConfig& encoderConfig,
                                std::shared_ptr<OutputRotation> inputRotation,
-                               bool sensorRotated) try
+                               bool sensorRotated)
+    : ImagePublisher(node, pipeline, qName, out, synced, ipcEnabled, encoderConfig, inputRotation, sensorRotated, false) {}
+
+ImagePublisher::ImagePublisher(std::shared_ptr<rclcpp::Node> node,
+                               std::shared_ptr<dai::Pipeline> pipeline,
+                               const std::string& qName,
+                               dai::Node::Output* out,
+                               bool synced,
+                               bool ipcEnabled,
+                               const utils::VideoEncoderConfig& encoderConfig,
+                               std::shared_ptr<OutputRotation> inputRotation,
+                               bool sensorRotated,
+                               bool inputIsNV12) try
     : node(node), encConfig(encoderConfig), out(out), qName(qName), ipcEnabled(ipcEnabled), synced(synced) {
     auto state = detail::abiState<ImagePublisherState>(this);
     state->rotation = inputRotation;
@@ -70,10 +82,12 @@ ImagePublisher::ImagePublisher(std::shared_ptr<rclcpp::Node> node,
     }
     if(encoderConfig.enabled) {
         encoder = createEncoder(pipeline, encoderConfig);
-        if(pipeline->getDefaultDevice()->getPlatform() == dai::Platform::RVC4) {
+        if(pipeline->getDefaultDevice()->getPlatform() == dai::Platform::RVC4 && (!inputIsNV12 || state->rotation)) {
             // RVC4's encoder accepts NV12 only, including for MJPEG. Rectified
             // images and disparity need conversion; keep it on the
             // encoding branch so raw consumers retain their original format.
+            // Already-NV12 camera output bypasses this buffer, since full-resolution
+            // requests do not use the configured publisher width and height.
             state->encoderInput = pipeline->create<dai::node::ImageManip>();
             state->encoderInput->setRunOnHost(false);
             state->encoderInput->initialConfig->setFrameType(dai::ImgFrame::Type::NV12);

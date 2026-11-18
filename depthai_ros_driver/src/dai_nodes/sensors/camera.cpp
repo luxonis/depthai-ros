@@ -112,7 +112,8 @@ void Camera::setInOut(std::shared_ptr<dai::Pipeline> pipeline) {
                                                                   ipcEnabled(),
                                                                   encConfig,
                                                                   nullptr,
-                                                                  detail::abiState<CameraState>(this)->sensorRotated);
+                                                                  detail::abiState<CameraState>(this)->sensorRotated,
+                                                                  type == dai::ImgFrame::Type::NV12);
     }
 }
 
