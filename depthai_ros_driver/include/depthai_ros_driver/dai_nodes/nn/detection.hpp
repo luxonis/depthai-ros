@@ -71,7 +71,7 @@ class Detection : public BaseNode {
         }
 
         if(degrees) {
-            rotatedInput = std::make_unique<nn_helpers::RotatedInput>(pipeline, camNode.getUnderlyingNode(), *detectionNode->neuralNetwork, degrees);
+            rotatedInput() = std::make_unique<nn_helpers::RotatedInput>(pipeline, camNode.getUnderlyingNode(), *detectionNode->neuralNetwork, degrees);
         }
         RCLCPP_DEBUG(getLogger(), "Node %s created", daiNodeName.c_str());
         setInOut(pipeline);
@@ -91,7 +91,7 @@ class Detection : public BaseNode {
         auto tfPrefix = getOpticalFrameName(socketName);
 
         detConverter = std::make_unique<depthai_bridge::ImgDetectionConverter>(
-            rotatedInput ? rotatedInput->image->rotation.frame(tfPrefix) : tfPrefix, false, ph->getParam<bool>("i_get_base_device_timestamp"));
+            rotatedInput() ? rotatedInput()->image->rotation.frame(tfPrefix) : tfPrefix, false, ph->getParam<bool>("i_get_base_device_timestamp"));
         detConverter->setUpdateRosBaseTimeOnToRosMsg(ph->getParam<bool>("i_update_ros_base_time_on_ros_msg"));
         rclcpp::PublisherOptions options;
         options.qos_overriding_options = rclcpp::QosOverridingOptions();
@@ -105,7 +105,7 @@ class Detection : public BaseNode {
             convConf.updateROSBaseTimeOnRosMsg = ph->getParam<bool>("i_update_ros_base_time_on_ros_msg");
 
             utils::ImgPublisherConfig pubConf;
-            pubConf.undistorted = bool(rotatedInput);
+            pubConf.undistorted = bool(rotatedInput());
             pubConf.daiNodeName = getName();
             pubConf.topicName = "~/" + getName() + "/passthrough";
             pubConf.socket = static_cast<dai::CameraBoardSocket>(ph->getParam<int>("i_board_socket_id"));
@@ -147,7 +147,7 @@ class Detection : public BaseNode {
      */
     void setInOut(std::shared_ptr<dai::Pipeline> pipeline) override {
         if(ph->getParam<bool>("i_enable_passthrough")) {
-            ptPub = setupOutput(pipeline, ptQName, &detectionNode->passthrough, false, {}, rotatedInput ? rotatedInput->image : nullptr);
+            ptPub = setupOutput(pipeline, ptQName, &detectionNode->passthrough, false, {}, rotatedInput() ? rotatedInput()->image : nullptr);
         }
     };
     /**
@@ -159,7 +159,9 @@ class Detection : public BaseNode {
     };
 
    private:
-    std::unique_ptr<nn_helpers::RotatedInput> rotatedInput;
+    std::unique_ptr<nn_helpers::RotatedInput>& rotatedInput() {
+        return detail::abiState<nn_helpers::RotatedInputState>(this)->input;
+    }
     /**
      * @brief      Callback for the DetectionNetwork node. Converts the ImgDetections to Detection2DArray and publishes it.
      *
@@ -183,7 +185,8 @@ class Detection : public BaseNode {
     std::shared_ptr<dai::node::DetectionNetwork> detectionNode;
     std::shared_ptr<dai::node::ImageManip> imageManip;
     std::unique_ptr<param_handlers::NNParamHandler> ph;
-    std::shared_ptr<dai::MessageQueue> nnQ;
+    // Preserve 3.4.0 layout; passthrough queues are now owned by ImagePublisher.
+    std::shared_ptr<dai::MessageQueue> nnQ, ptQ;
     std::string nnQName, ptQName;
 };
 

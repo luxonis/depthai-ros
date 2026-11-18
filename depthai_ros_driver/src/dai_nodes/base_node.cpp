@@ -6,6 +6,7 @@
 #include "depthai_bridge/depthaiUtility.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/img_pub.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/sensor_helpers.hpp"
+#include "depthai_ros_driver/detail/abi_state.hpp"
 #include "depthai_ros_driver/utils.hpp"
 #include "rclcpp/node.hpp"
 
@@ -16,7 +17,9 @@ BaseNode::BaseNode(
     : baseNode(node), pipeline(pipeline), deviceName(deviceName), baseDAINodeName(daiNodeName), rsCompat(rsCompat), logger(node->get_logger()) {
     intraProcessEnabled = node->get_node_options().use_intra_process_comms();
 };
-BaseNode::~BaseNode() = default;
+BaseNode::~BaseNode() {
+    detail::eraseAbiState(this);
+}
 void BaseNode::setNodeName(const std::string& daiNodeName) {
     baseDAINodeName = daiNodeName;
 };
@@ -57,7 +60,7 @@ std::string BaseNode::getOpticalFrameName(const std::string& frameName) {
 }
 
 std::string BaseNode::getFramePrefix() {
-    auto tfPrefix = getROSNode()->get_parameter("driver.i_tf_prefix").as_string();
+    auto tfPrefix = getROSNode()->get_parameter_or<std::string>("driver.i_tf_prefix", "");
     return depthai_bridge::resolveFramePrefix(tfPrefix, getROSNode()->get_name());
 }
 dai::Node::Input& BaseNode::getInput(int /*linkType = 0*/) {
@@ -71,6 +74,11 @@ dai::Node::Input& BaseNode::getInputByName(const std::string& /*name*/) {
 void BaseNode::closeQueues() {
     throw(std::runtime_error("closeQueues() not implemented"));
 };
+
+std::shared_ptr<sensor_helpers::ImagePublisher> BaseNode::setupOutput(
+    std::shared_ptr<dai::Pipeline> pipeline, const std::string& qName, dai::Node::Output* out, bool isSynced, const utils::VideoEncoderConfig& encoderConfig) {
+    return setupOutput(pipeline, qName, out, isSynced, encoderConfig, nullptr);
+}
 
 std::shared_ptr<sensor_helpers::ImagePublisher> BaseNode::setupOutput(std::shared_ptr<dai::Pipeline> pipeline,
                                                                       const std::string& qName,

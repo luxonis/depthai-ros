@@ -28,6 +28,7 @@ set(COMMON_LIB_NAME ${PROJECT_NAME}_common)
 add_library(
   ${COMMON_LIB_NAME} SHARED
   src/utils.cpp
+  src/abi_state.cpp
   src/dai_nodes/base_node.cpp
   src/dai_nodes/sys_logger.cpp
   src/dai_nodes/sensors/img_pub.cpp
@@ -151,6 +152,15 @@ if(BUILD_TESTING AND TEST_DEPTHAI_ROS_DRIVER)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(image_publisher_link_test test/ImagePublisherLinkTest.cpp)
   target_link_libraries(image_publisher_link_test ${COMMON_LIB_NAME})
+  ament_add_gtest(abi_state_test test/AbiStateTest.cpp TIMEOUT 30)
+  target_link_libraries(abi_state_test ${COMMON_LIB_NAME})
+  add_library(depthai_driver_release340_client STATIC test/Release340Client.cpp)
+  target_include_directories(depthai_driver_release340_client BEFORE PRIVATE
+    test/fixtures/3.4.0/include)
+  target_link_libraries(depthai_driver_release340_client PRIVATE ${PROJECT_NAME})
+  ament_add_gtest(release340_compatibility_test test/Release340CompatibilityTest.cpp)
+  target_link_libraries(release340_compatibility_test depthai_driver_release340_client)
+  target_link_libraries(release340_compatibility_test ${PROJECT_NAME})
   ament_add_gtest(output_rotation_device_test test/OutputRotationDeviceTest.cpp TIMEOUT 180)
   target_link_libraries(output_rotation_device_test ${PROJECT_NAME})
   # Integration tests
@@ -161,6 +171,7 @@ if(BUILD_TESTING AND TEST_DEPTHAI_ROS_DRIVER)
       add_launch_test("${path}" RUNNER "${RUNNER}" ${ARGN})
   endfunction()
   add_ros_isolated_launch_test(test/test_mounting.py)
+  add_ros_isolated_launch_test(test/test_synced_compression.py)
   add_ros_isolated_launch_test(test/test_sensor_orientation.py)
   add_ros_isolated_launch_test(test/test_output_sizes.py)
   add_ros_isolated_launch_test(test/test_driver.py)

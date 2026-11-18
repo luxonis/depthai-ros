@@ -7,11 +7,27 @@
 #include "depthai_ros_driver/dai_nodes/sensors/img_pub.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/sensor_helpers.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/sensor_rotation.hpp"
+#include "depthai_ros_driver/detail/abi_state.hpp"
 #include "depthai_ros_driver/param_handlers/sensor_param_handler.hpp"
 #include "rclcpp/node.hpp"
 
 namespace depthai_ros_driver {
 namespace dai_nodes {
+namespace {
+struct CameraState {
+    bool sensorRotated = false;
+};
+}  // namespace
+
+Camera::Camera(const std::string& daiNodeName,
+               std::shared_ptr<rclcpp::Node> node,
+               std::shared_ptr<dai::Pipeline> pipeline,
+               const std::string& deviceName,
+               bool rsCompat,
+               dai::CameraBoardSocket socket,
+               bool publish)
+    : Camera(daiNodeName, node, pipeline, deviceName, rsCompat, socket, publish, false) {}
+
 Camera::Camera(const std::string& daiNodeName,
                std::shared_ptr<rclcpp::Node> node,
                std::shared_ptr<dai::Pipeline> pipeline,
@@ -27,7 +43,7 @@ Camera::Camera(const std::string& daiNodeName,
     ph = std::make_unique<param_handlers::SensorParamHandler>(node, daiNodeName, deviceName, rsCompat, socket);
     ph->declareParams(camNode, publish);
     if(useSensorOrientation && pipeline->getDefaultDevice()->getPlatform() == dai::Platform::RVC2
-       && node->get_parameter("driver.i_output_rotation_deg").as_int() == 180) {
+       && node->get_parameter_or<int>("driver.i_output_rotation_deg", 0) == 180) {
         for(const auto& feature : pipeline->getDefaultDevice()->getConnectedCameraFeatures()) {
             if(feature.socket != socket) continue;
             const auto override = ph->getParam<std::string>("i_native_sensor_orientation");
@@ -35,7 +51,7 @@ Camera::Camera(const std::string& daiNodeName,
             const auto orientation = sensor_helpers::halfTurnOrientation(native);
             if(orientation) {
                 camNode->setImageOrientation(*orientation);
-                sensorRotated = true;
+                detail::abiState<CameraState>(this)->sensorRotated = true;
                 RCLCPP_INFO(getLogger(), "Using sensor readout for %s 180-degree output rotation", daiNodeName.c_str());
             } else {
                 RCLCPP_WARN(
@@ -64,13 +80,13 @@ void Camera::setInOut(std::shared_ptr<dai::Pipeline> pipeline) {
     auto height = ph->getParam<int>(ParamNames::HEIGHT);
     auto fps = ph->getParam<float>(ParamNames::FPS);
     dai::ImgFrame::Type type = dai::ImgFrame::Type::NV12;
-    if(camNode->getDevice()->getPlatform() == dai::Platform::RVC2 && getROSNode()->get_parameter("driver.i_output_rotation_deg").as_int()) {
+    if(camNode->getDevice()->getPlatform() == dai::Platform::RVC2 && getROSNode()->get_parameter_or<int>("driver.i_output_rotation_deg", 0)) {
         camNode->setIspNumFramesPool(8);
         camNode->setOutputsNumFramesPool(8);
     }
     if(ph->getParam<bool>(ParamNames::PUBLISH_TOPIC)) {
         if(ph->getParam<bool>("i_publish_full_resolution")) {
-            if(getROSNode()->get_parameter("driver.i_output_rotation_deg").as_int() != 0)
+            if(getROSNode()->get_parameter_or<int>("driver.i_output_rotation_deg", 0) != 0)
                 throw std::invalid_argument("Output rotation requires explicit i_width/i_height; disable i_publish_full_resolution");
             defaultOut = camNode->requestFullResolutionOutput(type, fps, ph->getParam<bool>("i_use_max_resolution_possible"));
         } else {
@@ -88,8 +104,15 @@ void Camera::setInOut(std::shared_ptr<dai::Pipeline> pipeline) {
         encConfig.quality = ph->getParam<int>(ParamNames::LOW_BANDWIDTH_QUALITY);
         encConfig.enabled = lowBandwidth;
 
-        rgbPub = std::make_shared<sensor_helpers::ImagePublisher>(
-            getROSNode(), pipeline, ispQName, defaultOut, ph->getParam<bool>(ParamNames::SYNCED), ipcEnabled(), encConfig, nullptr, sensorRotated);
+        rgbPub = std::make_shared<sensor_helpers::ImagePublisher>(getROSNode(),
+                                                                  pipeline,
+                                                                  ispQName,
+                                                                  defaultOut,
+                                                                  ph->getParam<bool>(ParamNames::SYNCED),
+                                                                  ipcEnabled(),
+                                                                  encConfig,
+                                                                  nullptr,
+                                                                  detail::abiState<CameraState>(this)->sensorRotated);
     }
 }
 

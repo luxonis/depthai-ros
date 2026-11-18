@@ -1,5 +1,7 @@
 #include "depthai_ros_driver/dai_nodes/sensors/img_pub.hpp"
 
+#include <mutex>
+#include <optional>
 #include <rclcpp/logging.hpp>
 #include <stdexcept>
 
@@ -12,6 +14,7 @@
 #include "depthai_bridge/OutputRotation.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/output_rotation.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/sensor_helpers.hpp"
+#include "depthai_ros_driver/detail/abi_state.hpp"
 #include "depthai_ros_driver/utils.hpp"
 #include "ffmpeg_image_transport_msgs/msg/ffmpeg_packet.hpp"
 #include "image_transport/image_transport.hpp"
@@ -20,6 +23,25 @@
 namespace depthai_ros_driver {
 namespace dai_nodes {
 namespace sensor_helpers {
+namespace {
+struct ImagePublisherState {
+    std::shared_ptr<OutputRotation> rotation;
+    std::mutex rotatedInfoMutex;
+    std::optional<std::pair<sensor_msgs::msg::CameraInfo, sensor_msgs::msg::CameraInfo>> rotatedInfo;
+    bool inputRotated = false;
+    bool sensorRotated = false;
+};
+}  // namespace
+
+ImagePublisher::ImagePublisher(std::shared_ptr<rclcpp::Node> node,
+                               std::shared_ptr<dai::Pipeline> pipeline,
+                               const std::string& qName,
+                               dai::Node::Output* out,
+                               bool synced,
+                               bool ipcEnabled,
+                               const utils::VideoEncoderConfig& encoderConfig)
+    : ImagePublisher(node, pipeline, qName, out, synced, ipcEnabled, encoderConfig, nullptr, false) {}
+
 ImagePublisher::ImagePublisher(std::shared_ptr<rclcpp::Node> node,
                                std::shared_ptr<dai::Pipeline> pipeline,
                                const std::string& qName,
@@ -28,39 +50,39 @@ ImagePublisher::ImagePublisher(std::shared_ptr<rclcpp::Node> node,
                                bool ipcEnabled,
                                const utils::VideoEncoderConfig& encoderConfig,
                                std::shared_ptr<OutputRotation> inputRotation,
-                               bool sensorRotated)
-    : node(node),
-      rotation(inputRotation),
-      inputRotated(bool(inputRotation)),
-      sensorRotated(sensorRotated),
-      encConfig(encoderConfig),
-      out(out),
-      qName(qName),
-      ipcEnabled(ipcEnabled),
-      synced(synced) {
-    const int degrees = node->get_parameter("driver.i_output_rotation_deg").as_int();
-    if(degrees && !inputRotated && !sensorRotated) {
-        rotation = std::make_shared<OutputRotation>(pipeline, *out, degrees);
+                               bool sensorRotated) try
+    : node(node), encConfig(encoderConfig), out(out), qName(qName), ipcEnabled(ipcEnabled), synced(synced) {
+    auto state = detail::abiState<ImagePublisherState>(this);
+    state->rotation = inputRotation;
+    state->inputRotated = bool(inputRotation);
+    state->sensorRotated = sensorRotated;
+    const int degrees = node->get_parameter_or<int>("driver.i_output_rotation_deg", 0);
+    if(degrees && !state->inputRotated && !state->sensorRotated) {
+        state->rotation = std::make_shared<OutputRotation>(pipeline, *out, degrees);
         // A slow publication branch must not exhaust the native camera/depth pool.
-        rotation->input().setBlocking(false);
-        rotation->input().setMaxSize(1);
-        this->out = &rotation->out();
+        state->rotation->input().setBlocking(false);
+        state->rotation->input().setMaxSize(1);
+        this->out = &state->rotation->out();
     }
     if(encoderConfig.enabled) {
         encoder = createEncoder(pipeline, encoderConfig);
         this->out->link(encoder->input);
     }
+} catch(...) {
+    detail::eraseAbiState(this);
+    throw;
 }
 void ImagePublisher::setup(std::shared_ptr<dai::Device> device, const utils::ImgConverterConfig& convConf, const utils::ImgPublisherConfig& pubConf) {
+    auto state = detail::abiState<ImagePublisherState>(this);
     convConfig = convConf;
     pubConfig = pubConf;
-    if(rotation) {
+    if(state->rotation) {
         const int encoderHeightMultiple =
             encoder && device->getPlatform() == dai::Platform::RVC2 ? (encConfig.profile == dai::VideoEncoderProperties::Profile::MJPEG ? 2 : 8) : 0;
-        if(!inputRotated) rotation->configure(pubConfig.width, pubConfig.height, encoderHeightMultiple);
-        convConfig.tfPrefix = rotation->rotation.frame(convConfig.tfPrefix);
+        if(!state->inputRotated) state->rotation->configure(pubConfig.width, pubConfig.height, encoderHeightMultiple);
+        convConfig.tfPrefix = state->rotation->rotation.frame(convConfig.tfPrefix);
     }
-    if(sensorRotated) convConfig.tfPrefix = depthai_bridge::OutputRotation(180).frame(convConfig.tfPrefix);
+    if(state->sensorRotated) convConfig.tfPrefix = depthai_bridge::OutputRotation(180).frame(convConfig.tfPrefix);
     createImageConverter(device);
     createInfoManager(device);
     if(pubConfig.topicName.empty()) {
@@ -141,6 +163,7 @@ std::shared_ptr<dai::node::VideoEncoder> ImagePublisher::createEncoder(std::shar
     return enc;
 }
 void ImagePublisher::createInfoManager(std::shared_ptr<dai::Device> device) {
+    auto state = detail::abiState<ImagePublisherState>(this);
     infoManager = std::make_shared<camera_info_manager::CameraInfoManager>(
         node->create_sub_node(std::string(node->get_name()) + "/" + pubConfig.daiNodeName).get(), "/" + pubConfig.daiNodeName + pubConfig.infoMgrSuffix);
     if(pubConfig.calibrationFile.empty()) {
@@ -154,14 +177,15 @@ void ImagePublisher::createInfoManager(std::shared_ptr<dai::Device> device) {
     } else if(!infoManager->loadCameraInfo(pubConfig.calibrationFile)) {
         throw std::runtime_error("Failed to load camera calibration for " + pubConfig.topicName + " from " + pubConfig.calibrationFile);
     }
-    if(rotation || sensorRotated) {
+    if(state->rotation || state->sensorRotated) {
         auto info = infoManager->getCameraInfo();
         if(pubConfig.undistorted) std::fill(info.d.begin(), info.d.end(), 0.0);
-        depthai_bridge::OutputRotation(node->get_parameter("driver.i_output_rotation_deg").as_int()).cameraInfo(info);
+        depthai_bridge::OutputRotation(node->get_parameter_or<int>("driver.i_output_rotation_deg", 0)).cameraInfo(info);
     }
 };
 ImagePublisher::~ImagePublisher() {
     closeQueue();
+    detail::eraseAbiState(this);
 };
 
 void ImagePublisher::closeQueue() {
@@ -193,6 +217,7 @@ std::string ImagePublisher::getQueueName() {
     return qName;
 }
 std::shared_ptr<Image> ImagePublisher::convertData(const std::shared_ptr<dai::ADatatype>& data) {
+    auto state = detail::abiState<ImagePublisherState>(this);
     sensor_msgs::msg::CameraInfo info;
     auto img = std::make_shared<Image>();
     if(encConfig.enabled) {
@@ -215,9 +240,9 @@ std::shared_ptr<Image> ImagePublisher::convertData(const std::shared_ptr<dai::AD
             }
         } else {
             auto rawMsg = [&]() {
-                if(rotation && convConfig.isStereo && pubConfig.calibrationFile.empty()) {
+                if(state->rotation && convConfig.isStereo && pubConfig.calibrationFile.empty()) {
                     auto decodeInfo = info;
-                    decodeInfo.p[0] = std::abs(info.k[rotation->rotation.swapsAxes() ? 3 : 0]);
+                    decodeInfo.p[0] = std::abs(info.k[state->rotation->rotation.swapsAxes() ? 3 : 0]);
                     return converter->toRosMsgRawPtr(daiImg, decodeInfo);
                 }
                 return converter->toRosMsgRawPtr(daiImg, info);
@@ -244,23 +269,23 @@ std::shared_ptr<Image> ImagePublisher::convertData(const std::shared_ptr<dai::AD
     if(pubConfig.undistorted) {
         std::fill(info.d.begin(), info.d.end(), 0.0);
     }
-    if(rotation || sensorRotated) {
+    if(state->rotation || state->sensorRotated) {
         const auto header = info.header;
         info.header = std_msgs::msg::Header();
-        std::lock_guard<std::mutex> lock(rotatedInfoMutex);
-        if(!rotatedInfo || rotatedInfo->first != info) {
+        std::lock_guard<std::mutex> lock(state->rotatedInfoMutex);
+        if(!state->rotatedInfo || state->rotatedInfo->first != info) {
             auto native = info;
-            if(sensorRotated) {
+            if(state->sensorRotated) {
                 // Sensor readout orientation does not add an ImageManip homography.
                 // Rotate the per-frame calibration, retaining its crop/resize,
                 // distortion model and full coefficient vector (or custom file).
                 depthai_bridge::OutputRotation(180).cameraInfo(info);
             } else {
-                rotation->cameraInfo(info, pubConfig.calibrationFile.empty());
+                state->rotation->cameraInfo(info, pubConfig.calibrationFile.empty());
             }
-            rotatedInfo = std::make_pair(std::move(native), info);
+            state->rotatedInfo = std::make_pair(std::move(native), info);
         } else {
-            info = rotatedInfo->second;
+            info = state->rotatedInfo->second;
         }
         info.header = header;
         // The image converter already uses the output frame.

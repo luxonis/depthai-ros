@@ -65,7 +65,7 @@ class SpatialDetection : public BaseNode {
                 spatialNode->build(camNode.getUnderlyingNode(), stereoNode.getUnderlyingNode(), description);
         }
         if(degrees) {
-            rotatedInput = std::make_unique<nn_helpers::RotatedInput>(pipeline, camNode.getUnderlyingNode(), *spatialNode->neuralNetwork, degrees, true);
+            rotatedInput() = std::make_unique<nn_helpers::RotatedInput>(pipeline, camNode.getUnderlyingNode(), *spatialNode->neuralNetwork, degrees, true);
             // RVC2 performs stereo alignment internally. ImageAlign rejects a
             // second alignment to the same camera, even for a different NN crop.
             // Keep the depth's own transformation so spatial ROIs can be mapped
@@ -76,13 +76,13 @@ class SpatialDetection : public BaseNode {
             const int width = std::max(ph->getOtherNodeParam<int>(stereoNode.getName(), "i_width"), ph->getOtherNodeParam<int>(camNode.getName(), "i_width"));
             const int height =
                 std::max(ph->getOtherNodeParam<int>(stereoNode.getName(), "i_height"), ph->getOtherNodeParam<int>(camNode.getName(), "i_height"));
-            rotatedInput->linkDepth(pipeline,
-                                    *spatialNode,
-                                    *stereoNode.getUnderlyingNode(),
-                                    alreadyAligned,
-                                    width,
-                                    height,
-                                    ph->getOtherNodeParam<bool>(stereoNode.getName(), "i_run_align_on_host"));
+            rotatedInput()->linkDepth(pipeline,
+                                      *spatialNode,
+                                      *stereoNode.getUnderlyingNode(),
+                                      alreadyAligned,
+                                      width,
+                                      height,
+                                      ph->getOtherNodeParam<bool>(stereoNode.getName(), "i_run_align_on_host"));
         }
         RCLCPP_DEBUG(getLogger(), "Node %s created", daiNodeName.c_str());
         setInOut(pipeline);
@@ -93,7 +93,7 @@ class SpatialDetection : public BaseNode {
         std::string socketName = getSocketName(ph->getSocketID());
         auto tfPrefix = getOpticalFrameName(socketName);
         detConverter = std::make_unique<depthai_bridge::SpatialDetectionConverter>(
-            rotatedInput ? rotatedInput->image->rotation.frame(tfPrefix) : tfPrefix, false, ph->getParam<bool>("i_get_base_device_timestamp"));
+            rotatedInput() ? rotatedInput()->image->rotation.frame(tfPrefix) : tfPrefix, false, ph->getParam<bool>("i_get_base_device_timestamp"));
         detConverter->setUpdateRosBaseTimeOnToRosMsg(ph->getParam<bool>("i_update_ros_base_time_on_ros_msg"));
         nnQCBID = nnQ->addCallback(std::bind(&SpatialDetection::spatialCB, this, std::placeholders::_1, std::placeholders::_2));
         rclcpp::PublisherOptions options;
@@ -107,7 +107,7 @@ class SpatialDetection : public BaseNode {
             convConf.updateROSBaseTimeOnRosMsg = ph->getParam<bool>("i_update_ros_base_time_on_ros_msg");
 
             utils::ImgPublisherConfig pubConf;
-            pubConf.undistorted = bool(rotatedInput);
+            pubConf.undistorted = bool(rotatedInput());
             pubConf.daiNodeName = getName();
             pubConf.topicName = "~/" + getName() + "/passthrough";
             pubConf.socket = static_cast<dai::CameraBoardSocket>(ph->getParam<int>("i_board_socket_id"));
@@ -117,7 +117,7 @@ class SpatialDetection : public BaseNode {
 
         if(ph->getParam<bool>("i_enable_passthrough_depth")) {
             dai::CameraBoardSocket socket = static_cast<dai::CameraBoardSocket>(ph->getOtherNodeParam<int>("stereo", "i_board_socket_id"));
-            if(rotatedInput)
+            if(rotatedInput())
                 socket = ph->getSocketID();
             else
                 tfPrefix = getOpticalFrameName(
@@ -155,10 +155,10 @@ class SpatialDetection : public BaseNode {
     };
     void setInOut(std::shared_ptr<dai::Pipeline> pipeline) override {
         if(ph->getParam<bool>("i_enable_passthrough")) {
-            ptPub = setupOutput(pipeline, ptQName, &spatialNode->passthrough, false, {}, rotatedInput ? rotatedInput->image : nullptr);
+            ptPub = setupOutput(pipeline, ptQName, &spatialNode->passthrough, false, {}, rotatedInput() ? rotatedInput()->image : nullptr);
         }
         if(ph->getParam<bool>("i_enable_passthrough_depth")) {
-            ptDepthPub = setupOutput(pipeline, ptDepthQName, &spatialNode->passthroughDepth, false, {}, rotatedInput ? rotatedInput->depth : nullptr);
+            ptDepthPub = setupOutput(pipeline, ptDepthQName, &spatialNode->passthroughDepth, false, {}, rotatedInput() ? rotatedInput()->depth : nullptr);
         }
     };
     void closeQueues() override {
@@ -171,7 +171,9 @@ class SpatialDetection : public BaseNode {
     };
 
    private:
-    std::unique_ptr<nn_helpers::RotatedInput> rotatedInput;
+    std::unique_ptr<nn_helpers::RotatedInput>& rotatedInput() {
+        return detail::abiState<nn_helpers::RotatedInputState>(this)->input;
+    }
     void spatialCB(const std::string& /*name*/, const std::shared_ptr<dai::ADatatype>& data) {
         if(rclcpp::ok()) {
             auto inDet = std::dynamic_pointer_cast<dai::SpatialImgDetections>(data);
@@ -193,7 +195,8 @@ class SpatialDetection : public BaseNode {
     std::shared_ptr<dai::node::SpatialDetectionNetwork> spatialNode;
     std::shared_ptr<dai::node::ImageManip> imageManip;
     std::unique_ptr<param_handlers::NNParamHandler> ph;
-    std::shared_ptr<dai::MessageQueue> nnQ;
+    // Preserve 3.4.0 layout; passthrough queues are now owned by ImagePublisher.
+    std::shared_ptr<dai::MessageQueue> nnQ, ptQ, ptDepthQ;
     std::shared_ptr<dai::node::XLinkOut> xoutNN, xoutPT, xoutPTDepth;
     std::string nnQName, ptQName, ptDepthQName;
     int nnQCBID;

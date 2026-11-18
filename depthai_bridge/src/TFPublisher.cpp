@@ -18,7 +18,44 @@
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 
 namespace depthai_bridge {
-// DEPRECATED develop-compatible constructor, retained for source/link symbol compatibility.
+// Keep the exact release constructor symbol; a defaulted new argument changes it.
+TFPublisher::TFPublisher(std::shared_ptr<rclcpp::Node> node,
+                         const dai::CalibrationHandler& calHandler,
+                         const std::vector<dai::CameraFeatures>& camFeatures,
+                         const std::string& camName,
+                         const std::string& camModel,
+                         const std::string& baseFrame,
+                         const std::string& parentFrame,
+                         const std::string& camPosX,
+                         const std::string& camPosY,
+                         const std::string& camPosZ,
+                         const std::string& camRoll,
+                         const std::string& camPitch,
+                         const std::string& camYaw,
+                         const std::string& imuFromDescr,
+                         const std::string& customURDFLocation,
+                         const std::string& customXacroArgs,
+                         const bool rsCompatibilityMode)
+    : TFPublisher(node,
+                  calHandler,
+                  camFeatures,
+                  camName,
+                  camModel,
+                  baseFrame,
+                  parentFrame,
+                  camPosX,
+                  camPosY,
+                  camPosZ,
+                  camRoll,
+                  camPitch,
+                  camYaw,
+                  imuFromDescr,
+                  customURDFLocation,
+                  customXacroArgs,
+                  rsCompatibilityMode,
+                  "") {}
+
+// Also retain the prefix-aware symbol already used by develop clients.
 TFPublisher::TFPublisher(std::shared_ptr<rclcpp::Node> node,
                          const dai::CalibrationHandler& calHandler,
                          const std::vector<dai::CameraFeatures>& camFeatures,

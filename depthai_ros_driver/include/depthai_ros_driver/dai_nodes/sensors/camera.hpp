@@ -38,8 +38,16 @@ class Camera : public BaseNode {
                     const std::string& deviceName,
                     bool rsCompat,
                     dai::CameraBoardSocket socket,
+                    bool publish);
+
+    explicit Camera(const std::string& daiNodeName,
+                    std::shared_ptr<rclcpp::Node> node,
+                    std::shared_ptr<dai::Pipeline> pipeline,
+                    const std::string& deviceName,
+                    bool rsCompat,
+                    dai::CameraBoardSocket socket,
                     bool publish,
-                    bool useSensorOrientation = false);
+                    bool useSensorOrientation);
     ~Camera();
     void updateParams(const std::vector<rclcpp::Parameter>& params) override;
     void setupQueues(std::shared_ptr<dai::Device> device) override;
@@ -54,7 +62,6 @@ class Camera : public BaseNode {
     int getHeight();
 
    private:
-    bool sensorRotated = false;
     std::shared_ptr<sensor_helpers::ImagePublisher> rgbPub, previewPub;
     std::vector<std::string> outputNames;
     std::vector<std::pair<std::string, dai::Node::Output*>> outputs;

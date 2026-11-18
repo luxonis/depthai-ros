@@ -15,7 +15,7 @@ class Node;
 namespace depthai_bridge {
 class TFPublisher {
    public:
-    // Develop-compatible constructor; existing clients need no source changes.
+    // Preserve the 3.4.0 constructor symbol as well as source compatibility.
     explicit TFPublisher(std::shared_ptr<rclcpp::Node> node,
                          const dai::CalibrationHandler& calHandler,
                          const std::vector<dai::CameraFeatures>& camFeatures,
@@ -32,8 +32,27 @@ class TFPublisher {
                          const std::string& imuFromDescr = "false",
                          const std::string& customURDFLocation = "",
                          const std::string& customXacroArgs = "",
-                         const bool rsCompatibilityMode = false,
-                         const std::string& tfPrefix = "");
+                         const bool rsCompatibilityMode = false);
+
+    // Prefix-aware overload added after 3.4.0.
+    explicit TFPublisher(std::shared_ptr<rclcpp::Node> node,
+                         const dai::CalibrationHandler& calHandler,
+                         const std::vector<dai::CameraFeatures>& camFeatures,
+                         const std::string& camName,
+                         const std::string& camModel,
+                         const std::string& baseFrame,
+                         const std::string& parentFrame,
+                         const std::string& camPosX,
+                         const std::string& camPosY,
+                         const std::string& camPosZ,
+                         const std::string& camRoll,
+                         const std::string& camPitch,
+                         const std::string& camYaw,
+                         const std::string& imuFromDescr,
+                         const std::string& customURDFLocation,
+                         const std::string& customXacroArgs,
+                         const bool rsCompatibilityMode,
+                         const std::string& tfPrefix);
 
     explicit TFPublisher(std::shared_ptr<rclcpp::Node> node,
                          const dai::CalibrationHandler& calHandler,

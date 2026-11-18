@@ -21,6 +21,15 @@ SensorWrapper::SensorWrapper(const std::string& daiNodeName,
                              const std::string& deviceName,
                              bool rsCompat,
                              dai::CameraBoardSocket socket,
+                             bool publish)
+    : SensorWrapper(daiNodeName, node, pipeline, deviceName, rsCompat, socket, publish, false) {}
+
+SensorWrapper::SensorWrapper(const std::string& daiNodeName,
+                             std::shared_ptr<rclcpp::Node> node,
+                             std::shared_ptr<dai::Pipeline> pipeline,
+                             const std::string& deviceName,
+                             bool rsCompat,
+                             dai::CameraBoardSocket socket,
                              bool publish,
                              bool useSensorOrientation)
     : BaseNode(daiNodeName, node, pipeline, deviceName, rsCompat) {
@@ -57,7 +66,7 @@ SensorWrapper::SensorWrapper(const std::string& daiNodeName,
     }
     if(ph->getParam<bool>("i_enable_feature_tracker")) {
         featureTrackerNode = std::make_unique<FeatureTracker>(daiNodeName + std::string("_feature_tracker"), node, pipeline, deviceName, rsCompat);
-        const int degrees = node->get_parameter("driver.i_output_rotation_deg").as_int();
+        const int degrees = node->get_parameter_or<int>("driver.i_output_rotation_deg", 0);
         if(!degrees && pipeline->getDefaultDevice()->getPlatform() == dai::Platform::RVC2 && sensorNode->getDefaultOut()) {
             sensorNode->link(featureTrackerNode->getInput());
         } else {

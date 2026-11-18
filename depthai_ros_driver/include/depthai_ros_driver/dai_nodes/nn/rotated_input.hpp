@@ -6,6 +6,7 @@
 #include "depthai/pipeline/node/NeuralNetwork.hpp"
 #include "depthai/pipeline/node/SpatialDetectionNetwork.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/output_rotation.hpp"
+#include "depthai_ros_driver/detail/abi_state.hpp"
 
 namespace depthai_ros_driver::dai_nodes::nn_helpers {
 
@@ -77,5 +78,8 @@ class RotatedInput {
    private:
     int degrees;
     dai::Node::Output* native;
+};
+struct RotatedInputState {
+    std::unique_ptr<RotatedInput> input;
 };
 }  // namespace depthai_ros_driver::dai_nodes::nn_helpers

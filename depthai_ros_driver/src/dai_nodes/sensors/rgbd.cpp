@@ -13,6 +13,7 @@
 #include "depthai_ros_driver/dai_nodes/sensors/output_rotation.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/stereo.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/tof.hpp"
+#include "depthai_ros_driver/detail/abi_state.hpp"
 #include "depthai_ros_driver/param_handlers/base_param_handler.hpp"
 #include "depthai_ros_driver/param_handlers/rgbd_param_handler.hpp"
 #include "depthai_ros_driver/utils.hpp"
@@ -21,6 +22,13 @@
 
 namespace depthai_ros_driver {
 namespace dai_nodes {
+namespace {
+struct RGBDState {
+    std::shared_ptr<sensor_helpers::OutputRotation> colorRotation, depthRotation;
+    std::shared_ptr<dai::node::Sync> inputSync;
+};
+}  // namespace
+
 RGBD::RGBD(const std::string& daiNodeName,
            std::shared_ptr<rclcpp::Node> node,
            std::shared_ptr<dai::Pipeline> pipeline,
@@ -30,17 +38,18 @@ RGBD::RGBD(const std::string& daiNodeName,
            std::shared_ptr<dai::node::StereoDepth> stereo,
            bool aligned)
     : BaseNode(daiNodeName, node, pipeline, device->getDeviceName(), rsCompat) {
+    auto state = detail::abiState<RGBDState>(this);
     using namespace param_handlers;
     RCLCPP_DEBUG(getLogger(), "Creating node %s", daiNodeName.c_str());
     setNames();
     createNode(pipeline, device, camNode);
-    if(depthRotation) {
+    if(state->depthRotation) {
         // RVC2 aligned depth can retain the native stereo dimensions.
         const auto stereoName = sensor_helpers::getNodeName(getROSNode(), sensor_helpers::NodeNameEnum::Stereo);
         const int width = std::max(ph->getOtherNodeParam<int>(camNode.getName(), ParamNames::WIDTH), ph->getOtherNodeParam<int>(stereoName, ParamNames::WIDTH));
         const int height =
             std::max(ph->getOtherNodeParam<int>(camNode.getName(), ParamNames::HEIGHT), ph->getOtherNodeParam<int>(stereoName, ParamNames::HEIGHT));
-        depthRotation->configure(width, height);
+        state->depthRotation->configure(width, height);
     }
     auto color = camNode.getUnderlyingNode();
     auto platform = device->getPlatform();
@@ -84,6 +93,7 @@ RGBD::RGBD(const std::string& daiNodeName,
            ToF& tofNode,
            bool aligned)
     : BaseNode(daiNodeName, node, pipeline, device->getDeviceName(), rsCompat) {
+    auto state = detail::abiState<RGBDState>(this);
     using namespace param_handlers;
     RCLCPP_DEBUG(getLogger(), "Creating node %s", daiNodeName.c_str());
     setNames();
@@ -113,30 +123,31 @@ RGBD::RGBD(const std::string& daiNodeName,
     RCLCPP_DEBUG(getLogger(), "Node %s created", daiNodeName.c_str());
 }
 void RGBD::createNode(std::shared_ptr<dai::Pipeline> pipeline, std::shared_ptr<dai::Device> device, SensorWrapper& camera) {
+    auto state = detail::abiState<RGBDState>(this);
     rgbdNode = pipeline->create<dai::node::RGBD>()->build();
     ph = std::make_unique<param_handlers::RGBDParamHandler>(getROSNode(), getName(), device->getDeviceName(), rsCompatibilityMode());
     ph->declareParams(rgbdNode, camera.getSocketID());
-    const int degrees = getROSNode()->get_parameter("driver.i_output_rotation_deg").as_int();
+    const int degrees = getROSNode()->get_parameter_or<int>("driver.i_output_rotation_deg", 0);
     if(degrees) {
         const int width = ph->getOtherNodeParam<int>(camera.getName(), "i_width");
         const int height = ph->getOtherNodeParam<int>(camera.getName(), "i_height");
-        colorRotation = std::make_shared<sensor_helpers::OutputRotation>(pipeline, degrees, true);
-        depthRotation = std::make_shared<sensor_helpers::OutputRotation>(pipeline, degrees, true);
+        state->colorRotation = std::make_shared<sensor_helpers::OutputRotation>(pipeline, degrees, true);
+        state->depthRotation = std::make_shared<sensor_helpers::OutputRotation>(pipeline, degrees, true);
         // Drop unmatched/old pairs before rotation, so independent branch backpressure
         // cannot make color and depth skip different frames and starve synchronization.
-        inputSync = pipeline->create<dai::node::Sync>();
+        state->inputSync = pipeline->create<dai::node::Sync>();
         auto demux = pipeline->create<dai::node::MessageDemux>();
         demux->input.setBlocking(false);
         demux->input.setMaxSize(1);
-        inputSync->out.link(demux->input);
+        state->inputSync->out.link(demux->input);
         rgbdNode->inDepth.setBlocking(true);
         rgbdNode->inColor.setBlocking(true);
-        demux->outputs["color"].link(colorRotation->input());
-        demux->outputs["depth"].link(depthRotation->input());
-        colorRotation->configure(width, height);
-        depthRotation->configure(width, height);
-        colorRotation->out().link(rgbdNode->inColor);
-        depthRotation->out().link(rgbdNode->inDepth);
+        demux->outputs["color"].link(state->colorRotation->input());
+        demux->outputs["depth"].link(state->depthRotation->input());
+        state->colorRotation->configure(width, height);
+        state->depthRotation->configure(width, height);
+        state->colorRotation->out().link(rgbdNode->inColor);
+        state->depthRotation->out().link(rgbdNode->inDepth);
     }
 }
 
@@ -149,7 +160,7 @@ void RGBD::setInOut(std::shared_ptr<dai::Pipeline> /* pipeline */) {}
 void RGBD::setupQueues(std::shared_ptr<dai::Device> /* device */) {
     using ParamNames = param_handlers::ParamNames;
     pclQ = rgbdNode->pcl.createOutputQueue(ph->getParam<int>(ParamNames::MAX_Q_SIZE), false);
-    auto tfPrefix = depthai_bridge::OutputRotation(getROSNode()->get_parameter("driver.i_output_rotation_deg").as_int())
+    auto tfPrefix = depthai_bridge::OutputRotation(getROSNode()->get_parameter_or<int>("driver.i_output_rotation_deg", 0))
                         .frame(getOpticalFrameName(getSocketName(ph->getSocketID())));
     rclcpp::PublisherOptions options;
     options.qos_overriding_options = rclcpp::QosOverridingOptions();
@@ -182,10 +193,11 @@ void RGBD::link(dai::Node::Input& in, int /*linkType*/) {
 }
 
 dai::Node::Input& RGBD::getInput(int linkType) {
+    auto state = detail::abiState<RGBDState>(this);
     if(linkType == static_cast<int>(link_types::RGBDLinkType::rgb)) {
-        return inputSync ? inputSync->inputs["color"] : rgbdNode->inColor;
+        return state->inputSync ? state->inputSync->inputs["color"] : rgbdNode->inColor;
     } else if(linkType == static_cast<int>(link_types::RGBDLinkType::depth)) {
-        return inputSync ? inputSync->inputs["depth"] : rgbdNode->inDepth;
+        return state->inputSync ? state->inputSync->inputs["depth"] : rgbdNode->inDepth;
     } else {
         RCLCPP_ERROR(getLogger(), "Wrong link type: %d", linkType);
         throw std::runtime_error("Wrong link type specified!");

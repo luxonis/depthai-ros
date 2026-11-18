@@ -1,7 +1,5 @@
 #pragma once
 
-#include <mutex>
-#include <optional>
 #include <string>
 
 #include "depthai/pipeline/Node.hpp"
@@ -70,8 +68,16 @@ class ImagePublisher {
                    dai::Node::Output* out,
                    bool synced = false,
                    bool ipcEnabled = false,
-                   const utils::VideoEncoderConfig& encoderConfig = {},
-                   std::shared_ptr<OutputRotation> inputRotation = nullptr,
+                   const utils::VideoEncoderConfig& encoderConfig = {});
+
+    ImagePublisher(std::shared_ptr<rclcpp::Node> node,
+                   std::shared_ptr<dai::Pipeline> pipeline,
+                   const std::string& qName,
+                   dai::Node::Output* out,
+                   bool synced,
+                   bool ipcEnabled,
+                   const utils::VideoEncoderConfig& encoderConfig,
+                   std::shared_ptr<OutputRotation> inputRotation,
                    bool sensorRotated = false);
 
     ~ImagePublisher();
@@ -102,11 +108,6 @@ class ImagePublisher {
 
    private:
     std::shared_ptr<rclcpp::Node> node;
-    std::shared_ptr<OutputRotation> rotation;
-    std::mutex rotatedInfoMutex;
-    std::optional<std::pair<sensor_msgs::msg::CameraInfo, sensor_msgs::msg::CameraInfo>> rotatedInfo;
-    bool inputRotated;
-    bool sensorRotated;
     utils::VideoEncoderConfig encConfig;
     utils::ImgPublisherConfig pubConfig;
     utils::ImgConverterConfig convConfig;
