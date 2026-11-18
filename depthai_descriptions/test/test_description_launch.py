@@ -47,7 +47,7 @@ class DescriptionLaunchTest(unittest.TestCase):
               launch_arguments={'name': 'front', 'tf_prefix': 'custom',
                                 'rsp_use_composition': 'false', 'use_rviz': 'false'}.items())], ['custom']),
             ([IncludeLaunchDescription(PythonLaunchDescriptionSource(str(path.parent / 'example_multicam.launch.py')),
-              launch_arguments={'camera_names': 'front,rear', 'rgbd_name': '',
+              launch_arguments={'camera_names': 'front,rear', 'rgbd_name': 'none',
                                 'rsp_use_composition': 'false', 'use_rviz': 'false'}.items())], ['front', 'rear']),
         ]
         # Execute the real include/scoping actions and description expansion;

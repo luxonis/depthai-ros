@@ -16,8 +16,11 @@ def launch_setup(context, *args, **kwargs):
 
     depthai_prefix = get_package_share_directory("depthai_ros_driver")
     params_file = LaunchConfiguration("params_file")
-    cams = [name.strip() for name in LaunchConfiguration("camera_names").perform(context).split(',') if name.strip()]
+    camera_names = LaunchConfiguration("camera_names").perform(context).strip()
+    cams = [] if camera_names.lower() == 'none' else [name.strip() for name in camera_names.split(',') if name.strip()]
     rgbd_name = LaunchConfiguration("rgbd_name").perform(context).strip()
+    if rgbd_name.lower() == 'none':
+        rgbd_name = ''
     names = cams + ([rgbd_name] if rgbd_name else [])
     if not names or len(names) != len(set(names)):
         raise ValueError("Select at least one camera and use distinct camera names")
@@ -59,9 +62,9 @@ def generate_launch_description():
     return LaunchDescription(
         [
             DeclareLaunchArgument("camera_names", default_value="oak_d_w,oak_d_lite",
-                                  description="Comma-separated camera node names; select devices in params_file"),
+                                  description="Comma-separated camera node names, or none; select devices in params_file"),
             DeclareLaunchArgument("rgbd_name", default_value="oak_d_pro",
-                                  description="Optional additional RGBD camera name; empty disables it"),
+                                  description="Optional additional RGBD camera name; none disables it"),
             DeclareLaunchArgument("params_file", default_value=os.path.join(
                 get_package_share_directory("depthai_ros_driver"), "config", "multicam_example.yaml")),
             OpaqueFunction(function=launch_setup),
