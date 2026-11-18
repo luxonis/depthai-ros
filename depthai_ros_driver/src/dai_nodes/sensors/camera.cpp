@@ -7,26 +7,11 @@
 #include "depthai_ros_driver/dai_nodes/sensors/img_pub.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/sensor_helpers.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/sensor_rotation.hpp"
-#include "depthai_ros_driver/detail/abi_state.hpp"
 #include "depthai_ros_driver/param_handlers/sensor_param_handler.hpp"
 #include "rclcpp/node.hpp"
 
 namespace depthai_ros_driver {
 namespace dai_nodes {
-namespace {
-struct CameraState {
-    bool sensorRotated = false;
-};
-}  // namespace
-
-Camera::Camera(const std::string& daiNodeName,
-               std::shared_ptr<rclcpp::Node> node,
-               std::shared_ptr<dai::Pipeline> pipeline,
-               const std::string& deviceName,
-               bool rsCompat,
-               dai::CameraBoardSocket socket,
-               bool publish)
-    : Camera(daiNodeName, node, pipeline, deviceName, rsCompat, socket, publish, false) {}
 
 Camera::Camera(const std::string& daiNodeName,
                std::shared_ptr<rclcpp::Node> node,
@@ -51,7 +36,7 @@ Camera::Camera(const std::string& daiNodeName,
             const auto orientation = sensor_helpers::halfTurnOrientation(native);
             if(orientation) {
                 camNode->setImageOrientation(*orientation);
-                detail::abiState<CameraState>(this)->sensorRotated = true;
+                sensorRotated = true;
                 RCLCPP_INFO(getLogger(), "Using sensor readout for %s 180-degree output rotation", daiNodeName.c_str());
             } else {
                 RCLCPP_WARN(
@@ -112,7 +97,7 @@ void Camera::setInOut(std::shared_ptr<dai::Pipeline> pipeline) {
                                                                   ipcEnabled(),
                                                                   encConfig,
                                                                   nullptr,
-                                                                  detail::abiState<CameraState>(this)->sensorRotated,
+                                                                  sensorRotated,
                                                                   type == dai::ImgFrame::Type::NV12);
     }
 }

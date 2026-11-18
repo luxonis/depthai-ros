@@ -9,7 +9,6 @@
 #include "depthai_bridge/OutputRotation.hpp"
 #include "depthai_bridge/TFPublisher.hpp"
 #include "depthai_bridge/depthaiUtility.hpp"
-#include "depthai_ros_driver/detail/abi_state.hpp"
 #include "depthai_ros_driver/pipeline/pipeline_generator.hpp"
 #include "depthai_ros_driver/utils.hpp"
 #include "diagnostic_msgs/msg/diagnostic_array.hpp"
@@ -17,11 +16,6 @@
 #include "tf2_ros/static_transform_broadcaster.h"
 
 namespace depthai_ros_driver {
-namespace {
-struct DriverState {
-    std::unique_ptr<tf2_ros::StaticTransformBroadcaster> rotationTfPub;
-};
-}  // namespace
 
 Driver::Driver(const rclcpp::NodeOptions& options) : rclcpp::Node("driver", options) {
     //  Since we cannot use shared_from this before the object is initialized, we need to use a timer to start the device.
@@ -121,8 +115,7 @@ void Driver::onConfigure() {
     }
     depthai_bridge::OutputRotation rotation(ph->getParam<int>("i_output_rotation_deg"));
     if(rotation.enabled()) {
-        auto state = detail::abiState<DriverState>(this);
-        state->rotationTfPub = std::make_unique<tf2_ros::StaticTransformBroadcaster>(shared_from_this());
+        rotationTfPub = std::make_unique<tf2_ros::StaticTransformBroadcaster>(shared_from_this());
         std::vector<geometry_msgs::msg::TransformStamped> transforms;
         auto prefix = depthai_bridge::resolveFramePrefix(ph->getParam<std::string>("i_tf_prefix"), get_name());
         for(const auto& camera : device->getConnectedCameraFeatures()) {
@@ -131,7 +124,7 @@ void Driver::onConfigure() {
             tf.header.stamp = now();
             transforms.push_back(tf);
         }
-        state->rotationTfPub->sendTransform(transforms);
+        rotationTfPub->sendTransform(transforms);
     }
     pipeline->start();
     const auto* rosDistro = std::getenv("ROS_DISTRO");
@@ -182,7 +175,7 @@ void Driver::stop() {
             RCLCPP_INFO(get_logger(), "Driver already stopped!");
         }
     }
-    detail::eraseAbiState(this);
+    rotationTfPub.reset();
     if(!rclcpp::ok(get_node_base_interface()->get_context())) {
         // Dynamic-calibration workers live until their nodes are destroyed. Release
         // them before process-wide OpenCV state is torn down. Keep the stopped

@@ -1,4 +1,0 @@
-Unmodified public headers from tag 3.4.0, commit 066b1ad9208ac4a0aef2859d9fbfe75ea2a3412d.
-Compile legacy clients separately, placing this include directory before current headers.
-Compatibility is checked against updated libraries with the same ROS, DepthAI, compiler, and C++ standard-library ABI.
-This does not assert ABI compatibility across changes in those external dependencies.

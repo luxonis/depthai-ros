@@ -22,15 +22,6 @@ SensorWrapper::SensorWrapper(const std::string& daiNodeName,
                              const std::string& deviceName,
                              bool rsCompat,
                              dai::CameraBoardSocket socket,
-                             bool publish)
-    : SensorWrapper(daiNodeName, node, pipeline, deviceName, rsCompat, socket, publish, false) {}
-
-SensorWrapper::SensorWrapper(const std::string& daiNodeName,
-                             std::shared_ptr<rclcpp::Node> node,
-                             std::shared_ptr<dai::Pipeline> pipeline,
-                             const std::string& deviceName,
-                             bool rsCompat,
-                             dai::CameraBoardSocket socket,
                              bool publish,
                              bool useSensorOrientation)
     : BaseNode(daiNodeName, node, pipeline, deviceName, rsCompat) {

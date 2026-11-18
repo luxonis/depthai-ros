@@ -19,7 +19,6 @@ namespace dai {
 class Pipeline;
 class Device;
 class ADatatype;
-class NNModelDescription;
 namespace node {
 class NeuralNetwork;
 class ImageManip;
@@ -67,13 +66,10 @@ class Segmentation : public BaseNode {
     std::shared_ptr<depthai_bridge::ImageConverter> imageConverter;
     std::shared_ptr<camera_info_manager::CameraInfoManager> infoManager;
     image_transport::CameraPublisher nnPub, ptPub;
-    // Retained release slots for ABI compatibility.
-    sensor_msgs::msg::CameraInfo nnInfo;
     std::shared_ptr<dai::node::NeuralNetwork> segNode;
     std::shared_ptr<dai::node::ImageManip> imageManip;
     std::unique_ptr<param_handlers::NNParamHandler> ph;
     std::shared_ptr<dai::MessageQueue> nnQ, ptQ;
-    std::shared_ptr<dai::NNModelDescription> description;
     std::string nnQName, ptQName;
 };
 

@@ -64,13 +64,8 @@ class BaseNode {
                                                                 const std::string& qName,
                                                                 dai::Node::Output* out,
                                                                 bool isSynced = false,
-                                                                const utils::VideoEncoderConfig& encoderConfig = {});
-    std::shared_ptr<sensor_helpers::ImagePublisher> setupOutput(std::shared_ptr<dai::Pipeline> pipeline,
-                                                                const std::string& qName,
-                                                                dai::Node::Output* out,
-                                                                bool isSynced,
-                                                                const utils::VideoEncoderConfig& encoderConfig,
-                                                                std::shared_ptr<sensor_helpers::OutputRotation> inputRotation);
+                                                                const utils::VideoEncoderConfig& encoderConfig = {},
+                                                                std::shared_ptr<sensor_helpers::OutputRotation> inputRotation = nullptr);
     virtual void closeQueues() = 0;
 
     void setNodeName(const std::string& daiNodeName);

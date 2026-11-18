@@ -6,11 +6,7 @@
 #include "depthai_bridge/TFPublisher.hpp"
 #include "rclcpp/rclcpp.hpp"
 
-std::size_t developTFPublisherSize();
-std::string developTFPublisherClient(std::shared_ptr<rclcpp::Node>, const dai::CalibrationHandler&, const std::string&);
-
-TEST(TFPublisherCompatibility, DevelopClientLayoutAndDefaultModelPolicy) {
-    ASSERT_EQ(sizeof(depthai_bridge::TFPublisher), developTFPublisherSize());
+TEST(TFPublisherCompatibility, DefaultConstructorModelPolicy) {
     auto context = std::make_shared<rclcpp::Context>();
     context->init(0, nullptr);
     {
@@ -28,7 +24,8 @@ TEST(TFPublisherCompatibility, DevelopClientLayoutAndDefaultModelPolicy) {
         } restore{originalPath};
         setenv("PATH", "/nonexistent-python-environment", 1);
         for(const auto& model : {"OAK-D-S2", "UNKNOWN", "PERCEPT"}) {
-            const auto xml = developTFPublisherClient(node, calibration, model);
+            depthai_bridge::TFPublisher publisher(node, calibration, {}, "oak", model);
+            const auto xml = publisher.getURDF();
             const auto expectedMesh = std::string(model) == "OAK-D-S2" ? "OAK-D-PRO.stl" : "OAK-D-S2.stl";
             EXPECT_NE(xml.find(expectedMesh), std::string::npos) << model;
             EXPECT_EQ(xml.find("oak_imu_joint"), std::string::npos) << model;

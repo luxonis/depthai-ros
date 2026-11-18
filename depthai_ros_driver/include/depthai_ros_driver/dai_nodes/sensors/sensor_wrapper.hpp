@@ -44,16 +44,8 @@ class SensorWrapper : public BaseNode {
                            const std::string& deviceName,
                            bool rsCompat,
                            dai::CameraBoardSocket socket,
-                           bool publish = true);
-
-    explicit SensorWrapper(const std::string& daiNodeName,
-                           std::shared_ptr<rclcpp::Node> node,
-                           std::shared_ptr<dai::Pipeline> pipeline,
-                           const std::string& deviceName,
-                           bool rsCompat,
-                           dai::CameraBoardSocket socket,
-                           bool publish,
-                           bool useSensorOrientation);
+                           bool publish = true,
+                           bool useSensorOrientation = false);
     ~SensorWrapper();
     void updateParams(const std::vector<rclcpp::Parameter>& params) override;
     void setupQueues(std::shared_ptr<dai::Device> device) override;

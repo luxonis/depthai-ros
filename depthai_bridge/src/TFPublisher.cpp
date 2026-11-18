@@ -18,44 +18,7 @@
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 
 namespace depthai_bridge {
-// Keep the exact release constructor symbol; a defaulted new argument changes it.
-TFPublisher::TFPublisher(std::shared_ptr<rclcpp::Node> node,
-                         const dai::CalibrationHandler& calHandler,
-                         const std::vector<dai::CameraFeatures>& camFeatures,
-                         const std::string& camName,
-                         const std::string& camModel,
-                         const std::string& baseFrame,
-                         const std::string& parentFrame,
-                         const std::string& camPosX,
-                         const std::string& camPosY,
-                         const std::string& camPosZ,
-                         const std::string& camRoll,
-                         const std::string& camPitch,
-                         const std::string& camYaw,
-                         const std::string& imuFromDescr,
-                         const std::string& customURDFLocation,
-                         const std::string& customXacroArgs,
-                         const bool rsCompatibilityMode)
-    : TFPublisher(node,
-                  calHandler,
-                  camFeatures,
-                  camName,
-                  camModel,
-                  baseFrame,
-                  parentFrame,
-                  camPosX,
-                  camPosY,
-                  camPosZ,
-                  camRoll,
-                  camPitch,
-                  camYaw,
-                  imuFromDescr,
-                  customURDFLocation,
-                  customXacroArgs,
-                  rsCompatibilityMode,
-                  "") {}
-
-// Also retain the prefix-aware symbol already used by develop clients.
+// Source-compatible constructor using the default description policy.
 TFPublisher::TFPublisher(std::shared_ptr<rclcpp::Node> node,
                          const dai::CalibrationHandler& calHandler,
                          const std::vector<dai::CameraFeatures>& camFeatures,
@@ -142,8 +105,7 @@ TFPublisher::TFPublisher(std::shared_ptr<rclcpp::Node> node,
                                        {"fallback_model", fallbackModel},
                                        {"mesh_model", meshModel},
                                        {"legacy_frame_aliases", legacyFrameAliases},
-                                       {"camera_poses", nlohmann::json::object()}}
-                            .dump()),
+                                       {"camera_poses", nlohmann::json::object()}}),
       camFeatures(camFeatures),
       rsCompatibilityMode(rsCompatibilityMode),
       logger(node->get_logger()) {
@@ -174,7 +136,7 @@ void TFPublisher::publishDescription() {
 }
 
 void TFPublisher::publishCamTransforms(nlohmann::json camData, std::shared_ptr<rclcpp::Node> node, const dai::CalibrationHandler& calHandler) {
-    const auto policy = nlohmann::json::parse(descriptionPolicy);
+    const auto& policy = descriptionPolicy;
     const auto& cameraPoses = policy.at("camera_poses");
     const bool publishAliases = policy.at("legacy_frame_aliases") == "true";
     std::set<std::string> occupiedFrames;
@@ -312,7 +274,7 @@ geometry_msgs::msg::Quaternion TFPublisher::quatFromRotM(std::vector<std::vector
 std::vector<std::string> TFPublisher::prepareXacroArgs() {
     // Processed IMU reports use optical/RDF axes, matching publishImuTransform.
     // Keep explicit native selection available for raw reports.
-    const auto policy = nlohmann::json::parse(descriptionPolicy);
+    const auto& policy = descriptionPolicy;
     const auto imuFrame = policy.at("imu_frame").get<std::string>();
     const auto resolvedImuFrame = imuFrame == "auto" ? std::string("optical") : imuFrame;
     const auto poseSource = policy.at("pose_source").get<std::string>();
@@ -345,7 +307,7 @@ std::vector<std::string> TFPublisher::prepareXacroArgs() {
 
 std::string TFPublisher::getURDF() {
     const auto share = ament_index_cpp::get_package_share_directory("depthai_descriptions");
-    auto policy = nlohmann::json::parse(descriptionPolicy);
+    auto& policy = descriptionPolicy;
     const auto arguments = detail::descriptionCommand(share,
                                                       customURDFLocation,
                                                       policy.at("custom_args").get<std::string>(),
@@ -356,7 +318,6 @@ std::string TFPublisher::getURDF() {
     const auto urdf = result.at("urdf").get<std::string>();
     if(urdf.empty()) throw std::runtime_error("Description resolver returned an empty URDF");
     policy["camera_poses"] = result.at("camera_poses");
-    descriptionPolicy = policy.dump();
     // Keep camModel as the physical device name for topic/socket naming.
     const auto diagnostics = result.value("diagnostics", std::string());
     if(!diagnostics.empty()) RCLCPP_WARN(logger, "%s", diagnostics.c_str());

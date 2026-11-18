@@ -149,9 +149,6 @@ class ImageConverter : public BaseConverter {
     bool reversedStereoSocketOrder = false;
     double baseline;
     double alphaScalingFactor = 0.0;
-    // Retained at their 3.4.0 offsets for clients compiled against release headers.
-    int camHeight = -1;
-    int camWidth = -1;
     std::string ffmpegEncoding = "libx264";
     ImageMsgs::CameraInfo camInfo;
 };
