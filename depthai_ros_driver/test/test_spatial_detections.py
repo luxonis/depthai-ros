@@ -90,7 +90,8 @@ class TestDriverLaunch(unittest.TestCase):
         proc_output.assertWaitFor("Driver ready!", timeout=10.0, stream="stderr")
 
     def test_published_imu_messages(self, proc_output):
-        self.assertTrue(self.testHelper.testIncomingMessages(Imu, "/oak/imu/data"))
+        # RVC4 fusion initialization can exceed the five-second image timeout.
+        self.assertTrue(self.testHelper.testIncomingMessages(Imu, "/oak/imu/data", timeout=30))
 
     def test_published_detections(self, proc_output):
         self.assertTrue(

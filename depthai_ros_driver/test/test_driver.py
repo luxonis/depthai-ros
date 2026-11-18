@@ -116,7 +116,8 @@ class TestDriverLaunch(unittest.TestCase):
         )
 
     def test_published_imu_messages(self, proc_output):
-        self.testHelper.testIncomingMessages(Imu, "/oak/imu/data_raw")
+        # RVC4 fusion initialization can exceed the five-second image timeout.
+        self.assertTrue(self.testHelper.testIncomingMessages(Imu, "/oak/imu/data", timeout=30))
 
     def test_stop_start_camera(self, proc_output):
         self.assertTrue(self.testHelper.testTriggerService("/oak/stop_driver"))
