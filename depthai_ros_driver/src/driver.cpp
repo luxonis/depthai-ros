@@ -169,6 +169,9 @@ void Driver::stop() {
     }
     if(camRunning) {
         pipeline->stop();
+        // stop() closes queues but does not join host-node callback threads.
+        // Their ROS callback owners must remain alive until wait() completes.
+        pipeline->wait();
         generator.reset();
         camRunning = false;
         if(rclcpp::ok()) {
@@ -181,11 +184,14 @@ void Driver::stop() {
     }
     detail::eraseAbiState(this);
     if(!rclcpp::ok(get_node_base_interface()->get_context())) {
-        // Pipeline::stop joins node threads, but dynamic calibration also owns
-        // asynchronous workers that live until its nodes are destroyed. Release
+        // Dynamic-calibration workers live until their nodes are destroyed. Release
         // them before process-wide OpenCV state is torn down. Keep the stopped
         // pipeline available to services while the ROS context is still alive.
         pipeline.reset();
+        tfPub.reset();
+        // The parameter handler owns a shared pointer back to this node.
+        // Break that cycle so ROS/DDS entities die before middleware unload.
+        ph.reset();
     }
 }
 

@@ -3,6 +3,7 @@
 #include "depthai/device/Device.hpp"
 #include "depthai/pipeline/Pipeline.hpp"
 #include "depthai/pipeline/node/Camera.hpp"
+#include "depthai/pipeline/node/ImageManip.hpp"
 #include "depthai_bridge/ImageConverter.hpp"
 #include "depthai_ros_driver/dai_nodes/nn/nn_wrapper.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/camera.hpp"
@@ -70,15 +71,24 @@ SensorWrapper::SensorWrapper(const std::string& daiNodeName,
         if(!degrees && pipeline->getDefaultDevice()->getPlatform() == dai::Platform::RVC2 && sensorNode->getDefaultOut()) {
             sensorNode->link(featureTrackerNode->getInput());
         } else {
-            // FeatureTracker requires grayscale on RVC4. Request it directly from the
-            // camera, independently of image publication and its color/encoder format.
+            // RVC4's camera resizer can underallocate a direct GRAY8 output.
+            // Request NV12 and convert on-device before tracking instead.
             const int width = ph->getParam<int>("i_width"), height = ph->getParam<int>("i_height");
+            const bool rvc4 = pipeline->getDefaultDevice()->getPlatform() == dai::Platform::RVC4;
             auto* output =
                 sensorNode->getUnderlyingNode()->requestOutput(std::make_pair(width, height),
-                                                               dai::ImgFrame::Type::GRAY8,
+                                                               rvc4 ? dai::ImgFrame::Type::NV12 : dai::ImgFrame::Type::GRAY8,
                                                                utils::getValFromMap(ph->getParam<std::string>("i_resize_mode"), sensor_helpers::resizeModeMap),
                                                                ph->getParam<float>("i_fps"),
                                                                ph->getParam<bool>("i_undistorted"));
+            if(rvc4) {
+                auto grayscale = pipeline->create<dai::node::ImageManip>();
+                grayscale->setRunOnHost(false);
+                grayscale->setMaxOutputFrameSize(width * height);
+                grayscale->initialConfig->setFrameType(dai::ImgFrame::Type::GRAY8);
+                output->link(grayscale->inputImage);
+                output = &grayscale->out;
+            }
             if(degrees) {
                 sensor_helpers::OutputRotation rotation(pipeline, *output, degrees);
                 rotation.configure(width, height);
