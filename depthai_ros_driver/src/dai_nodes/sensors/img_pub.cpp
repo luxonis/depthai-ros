@@ -171,9 +171,12 @@ void ImagePublisher::closeQueue() {
     }
 }
 void ImagePublisher::linkImage(dai::Node::Input& in) {
-    out->link(in);
+    link(in);
 }
 void ImagePublisher::link(dai::Node::Input& in) {
+    out->link(in);
+}
+void ImagePublisher::linkEncoded(dai::Node::Input& in) {
     (encoder ? encoder->out : *out).link(in);
 }
 std::shared_ptr<dai::MessageQueue> ImagePublisher::getQueue() {

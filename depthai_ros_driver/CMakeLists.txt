@@ -149,6 +149,8 @@ ament_export_include_directories(include/${PROJECT_NAME})
 install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
 if(BUILD_TESTING AND TEST_DEPTHAI_ROS_DRIVER)
   find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(image_publisher_link_test test/ImagePublisherLinkTest.cpp)
+  target_link_libraries(image_publisher_link_test ${COMMON_LIB_NAME})
   ament_add_gtest(output_rotation_device_test test/OutputRotationDeviceTest.cpp TIMEOUT 180)
   target_link_libraries(output_rotation_device_test ${PROJECT_NAME})
   # Integration tests

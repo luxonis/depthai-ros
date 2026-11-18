@@ -66,7 +66,7 @@ void Sync::closeQueues() {
 
 void Sync::addPublishers(const std::vector<std::shared_ptr<sensor_helpers::ImagePublisher>>& pubs) {
     for(auto& pub : pubs) {
-        pub->link(getInputByName(pub->getQueueName()));
+        pub->linkEncoded(getInputByName(pub->getQueueName()));
     }
     publishers.insert(publishers.end(), pubs.begin(), pubs.end());
 }

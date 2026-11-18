@@ -87,8 +87,12 @@ class ImagePublisher {
     void closeQueue();
     bool isSynced();
     std::shared_ptr<dai::MessageQueue> getQueue();
+    /// Link unencoded images, preserving the 3.4.0 contract even with low bandwidth enabled.
     void link(dai::Node::Input& in);
+    /// Explicit spelling of link(), for consumers that process image pixels.
     void linkImage(dai::Node::Input& in);
+    /// Link encoded packets when an encoder is configured, otherwise unencoded images.
+    void linkEncoded(dai::Node::Input& in);
     std::string getQueueName();
     void publish(const std::shared_ptr<dai::ADatatype>& data);
     void publish(std::shared_ptr<Image> img);
