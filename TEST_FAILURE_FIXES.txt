@@ -1,0 +1,164 @@
+Test failure diagnosis and fixes
+===============================
+
+Scope
+-----
+Follow-up to REPORT.txt and the ImagePublisher/3.4.0 ABI changes. REPORT.txt
+remains the historical validation report; this file records subsequent fixes.
+Only 10.12.153.21 (RVC4) and 1944301071834D1300 (USB RVC2) are used.
+10.12.153.42 is excluded as requested.
+
+Diagnosis
+---------
+1. RVC4 IMU output: asking fusion for 400 Hz stalls output even though firmware
+   says it clamps the rate. Actual 200 Hz requests publish acceleration and
+   orientation. The driver now defaults/caps RVC4 rotation fusion to 200 Hz.
+   RVC2 defaults are retained. Fusion startup can exceed five seconds, so IMU
+   assertions allow 30 seconds. The driver test now asserts the real /imu/data
+   topic instead of silently ignoring a result from /imu/data_raw.
+
+2. Multi-camera frames: the internal URDF include leaked its tf_prefix into the
+   next driver include. Scope those arguments and test independent defaults plus
+   an explicit prefix. Remove the missing obj_pub.py executable from the example,
+   scope each camera include, and expose camera_names/rgbd_name/params_file
+   (none disables optional camera selections from the CLI).
+
+3. RVC4 compression: the encoder accepts only NV12, but rectified/disparity
+   branches supplied grayscale, including RAW16 Q6 disparity. Normalize disparity
+   to pixels, then convert to NV12 on the encoding branch on-device.
+   Raw ImagePublisher links retain their original data. RVC2 encoding is unchanged.
+
+4. Feature examples: RVC4 FeatureTracker rejects the default height of 400.
+   Use 384 (a multiple of 32) in the shared feature-tracker example configuration.
+   The direct GRAY8 camera output also stops after a few frames with a WarpGPU
+   allocation error at normal orientation. Request NV12 and convert to grayscale
+   on-device before tracking; declare the missing tracker queue parameters.
+   Correct the normal-orientation feature header to use the same optical frame
+   as the camera image (it previously used a nonexistent short frame name).
+   Correction to REPORT.txt: its normal-orientation 640x384 feature PASS had
+   only four feature messages before stopping. The new regression requires 30
+   sustained image, calibration and feature messages.
+
+5. WLS metric depth: normalization by max_disparity and a centimeter conversion
+   produced wrong units, including mono8 output for depth. Normalize disparity to
+   OpenCV's signed 1/16-pixel format, use focal-baseline/disparity in millimeters,
+   and always publish 16UC1. Respect horizontal/vertical baselines, configurable
+   raw 16-bit disparity scale, and invalid/out-of-range values. Retain the old
+   max_disparity parameter without using it to scale metric depth. Enable the
+   previously empty WLS example and expose disparity_scale (RVC2 default 8).
+   Disable unnecessary self-alignment in the WLS example.
+   RVC4 StereoDepth requires disparity_scale:=64.0; its firmware emits Q6
+   disparity even when the subpixel setting requests otherwise. This was measured
+   against simultaneous native depth outputs, with subpixel both off and on.
+
+6. Shutdown: destroying an unstarted Driver then shutting down its ROS context
+   deterministically segfaulted because the shutdown callback retained raw this.
+   Register a weak Driver reference after shared ownership exists. The new
+   device-free lifecycle regression failed with SIGSEGV before the fix.
+   A later stock-example shutdown exposed another lifetime race: Pipeline::stop
+   does not join host-node threads. Call wait() before destroying callback owners,
+   and remove/wait for FeatureTracker callbacks before releasing their state.
+   The callback token is external state so exported object sizes stay unchanged.
+   Debugger capture then identified DDS threads running while the RMW library was
+   unloading. Driver's parameter handler owned a shared pointer back to Driver,
+   retaining the node after shutdown. Release the parameter handler and TF helper
+   during context shutdown. A started-node weak-pointer regression deterministically
+   failed before this cleanup, confirming the retained ownership.
+   This identifies a real lifetime bug; it does not prove that every previously
+   observed intermittent shutdown signal had the same cause.
+
+7. Test infrastructure: stale mounting/output-size failures referred to old
+   paths; rebuilding regenerated CTest paths and fresh runs replace those results.
+   Expected output sizes now use DEPTHAI_PLATFORM, rather than assuming every
+   device selected by IP is RVC4. A native USB test opened the next device session
+   without the recovery pause already used by neighboring cases, causing an
+   intermittent "Couldn't open stream" failure. Apply the same pause consistently
+   before every native test session; do not retry or suppress assertions.
+
+Validation plan
+---------------
+- Build all seven packages using the workspace's Kilted sandbox configuration.
+- Run all bridge, description and filter CTests.
+- Run the full driver CTest suite separately on each available camera, with
+  explicit platform and device discovery filters; retain both result sets.
+- Check frozen 3.4.0 client allocations/symbols and ImagePublisher raw/encoded
+  graph links on both platforms. Keep exported object layouts unchanged.
+- Test the RVC4 400 Hz override is capped and valid orientation is published.
+- Exercise RGB, disparity, left/right rectified JPEG/H264/H265 streams at
+  0/90/180/270 degrees on both cameras; validate payloads and calibration geometry.
+- Test the stock feature overlay, feature point-cloud and enabled WLS launches
+  on each device, plus the stock multicamera launch on both together.
+- Verify WLS using known constant disparity for integer, subpixel and float
+  encodings, scales 8/32/64, horizontal/vertical baselines, invalid values and range.
+
+Results
+-------
+PASS: all seven packages built in the configured Kilted workspace.
+PASS: bridge 71 cases, descriptions 68 cases, and the WLS component regression.
+      WLS covers 18 depth scenarios plus invalid-parameter rejection.
+PASS: 23/23 driver CTest groups on each camera. Each result set has 80 cases:
+      71 executed successfully and 9 gated skips, with zero failures/errors.
+      Gated skips cover platform-specific features and the opt-in stored-image
+      sensor-readout comparison. Driver output rotations were tested separately.
+PASS: frozen 3.4.0 client/link/layout tests on both devices; no exported object
+      layouts or public headers changed in these fixes.
+PASS: JPEG/H264/H265 at 0/90/180/270 degrees on each device, exercising RGB,
+      disparity and both rectified streams (96 stream/configuration checks).
+PASS: RVC4 decoded disparity versus an independent reference across all 65,536
+      RAW16 values, clipping and padded rows. Raw links and timestamps preserved.
+PASS: live feature-camera images/calibration/frame IDs at all four rotations on
+      both cameras; sustained streams and three active-frame restarts per device.
+PASS: three complete USB native rotation/inference suite repetitions.
+PASS: ten consecutive composed RVC4 overlay shutdowns and three USB VIO shutdowns
+      after ownership cleanup, checking component exit codes as well as launch.
+PASS: stock feature overlay/3D/WLS outputs on both devices. RVC4 WLS uses
+      disparity_scale:=64.0; RVC2 uses its default 8.0.
+PASS: stock multicamera launch with both devices, independent front/rear image
+      and calibration frame prefixes, and no conflicting static TFs.
+      Command: ros2 launch depthai_ros_driver example_multicam.launch.py
+      camera_names:=front,rear rgbd_name:=none params_file:=<device-selection YAML>
+PASS: the RVC4 explicit 400 Hz IMU request is capped to 200 Hz and still publishes
+      valid orientation. The original failing IMU launch tests pass.
+
+The multicamera example accepts none to disable optional camera selections;
+ros2 launch rejects an empty CLI value such as rgbd_name:= before loading a file.
+The earlier malformed-argument run is superseded by the successful none run.
+
+The shutdown ownership regression failed deterministically before cleanup and
+passes after it. GDB captured the intermittent DDS fault during RMW dlclose in
+shutdown-debug/gdb-8/launch.log. Core files were unavailable (hard limit zero).
+The final repeated shutdown checks are clean; this does not establish the cause
+of every historical intermittent signal described in REPORT.txt.
+
+Remaining dependency limitation
+-------------------------------
+An additional synthetic 256x256, quality-100 MJPEG probe aborts the RVC4 firmware
+inside CamX camera.qcom.so (OfflineYUVTOJPEG / ImportGrallocBuffer). An explicit
+1 MiB encoder output pool did not avoid it. This is not fixed in the ROS code;
+the on-device camera implementation is not in this repository. Use the verified
+640x384 JPEG configuration (or its rotated 384x640 output). The permanent
+full-range/padded-row regression uses that configuration and passes.
+Reproducer: /tmp/depthai-ros-failure-fixes/Rvc4Jpeg256Repro.cpp.
+Firmware traces remain under the local DepthAI crashdump cache, including
+8bf28fdf55ac789cd51a6d363fde459d0810d45f. No firmware was flashed or modified.
+
+Coverage limits from REPORT.txt (unavailable thermal/calibration hardware,
+missing optional RTABMap dependencies, and other pre-existing no-op examples)
+remain unless explicitly superseded above.
+
+Evidence
+--------
+/tmp/depthai-ros-failure-fixes/ contains logs, per-device JUnit results, synthetic
+WLS tests, the pre-fix shutdown crash, and hardware observation artifacts.
+- validated-final/{rvc4,usb-rvc2}/: final full CTest logs and result XML.
+  The same generated test definitions/binaries were used; only result paths were
+  isolated to let the two cameras run concurrently.
+- live-launches/*-shutdown-summary.json: final stock-example/shutdown checks.
+- live-launches/multicam-summary.json: final simultaneous-camera result.
+- final/: codec/orientation matrix and additional feature/content regressions.
+- ownership-before.xml and ownership-after.xml: deterministic ownership check.
+- shutdown-debug/gdb-8/launch.log: captured middleware-unload fault.
+Earlier failed attempts remain as diagnostic evidence and are superseded by the
+specified final result sets, except for the explicit dependency limitation above.
+Dependency ABI is unchanged by these fixes; the existing 3.4.0 compatibility
+checks still assume the same ROS/DepthAI/compiler/standard-library dependencies.
