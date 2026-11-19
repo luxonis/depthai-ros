@@ -27,7 +27,7 @@
   <depend>image_transport</depend>
   <depend>image_transport_plugins</depend>
   <depend>image_pipeline</depend>
-  <depend version_gte="3.7.1">depthai</depend>
+  <depend version_gte="3.12.0">depthai</depend>
   <depend>depthai_bridge</depend>
   <depend>depthai_descriptions</depend>
   <depend>depthai_ros_msgs</depend>

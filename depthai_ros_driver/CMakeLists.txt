@@ -20,6 +20,7 @@ endif()
 # find dependencies
 find_package(ament_cmake_auto REQUIRED)
 find_package(backward_ros REQUIRED)
+find_package(depthai 3.12.0 CONFIG REQUIRED)
 ament_auto_find_build_dependencies()
 
 include_directories(include)
