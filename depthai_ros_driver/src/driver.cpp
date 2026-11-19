@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <stdexcept>
+#include <thread>
 
 #include "depthai/device/Device.hpp"
 #include "depthai/pipeline/Pipeline.hpp"
@@ -22,15 +23,18 @@ Driver::Driver(const rclcpp::NodeOptions& options) : rclcpp::Node("driver", opti
     // to prevent starting multiple times when not using static executor
     if(!starting) {
         startTimer = this->create_wall_timer(std::chrono::seconds(1), [this]() {
-            starting = true;
+            startTimer->cancel();
             // A component may be unloaded before its ROS context shuts down.
             // Register after shared ownership exists and never retain a raw
             // pointer (or keep the component alive through its own context).
             std::weak_ptr<Driver> weakSelf = std::static_pointer_cast<Driver>(shared_from_this());
-            rclcpp::on_shutdown([weakSelf]() {
-                if(auto driver = weakSelf.lock()) driver->stop();
-            }, get_node_base_interface()->get_context());
+            rclcpp::on_shutdown(
+                [weakSelf]() {
+                    if(auto driver = weakSelf.lock()) driver->stop();
+                },
+                get_node_base_interface()->get_context());
             start();
+            if(!rclcpp::ok(get_node_base_interface()->get_context())) return;
             srvGroup = this->create_callback_group(rclcpp::CallbackGroupType::Reentrant);
 
             paramCBHandle = this->add_on_set_parameters_callback(std::bind(&Driver::parameterCB, this, std::placeholders::_1));
@@ -64,15 +68,23 @@ Driver::Driver(const rclcpp::NodeOptions& options) : rclcpp::Node("driver", opti
 
             diagSub =
                 this->create_subscription<diagnostic_msgs::msg::DiagnosticArray>("/diagnostics", 10, std::bind(&Driver::diagCB, this, std::placeholders::_1));
-            RCLCPP_INFO(get_logger(), "Driver ready!");
-            startTimer->cancel();
+            if(camRunning) RCLCPP_INFO(get_logger(), "Driver ready!");
         });
     }
 }
+Driver::~Driver() {
+    if(startTimer) startTimer->cancel();
+    stop();
+}
+
 void Driver::onConfigure() {
-    ph = std::make_unique<param_handlers::DriverParamHandler>(shared_from_this(), "driver");
+    std::lock_guard<std::recursive_mutex> lock(lifecycleMutex);
+    // Defer this observer handle until shared_from_this() has the real owning
+    // control block. Helpers must not keep their enclosing Driver alive.
+    if(!nodeHandle) nodeHandle = std::shared_ptr<rclcpp::Node>(this, [](rclcpp::Node*) {});
+    ph = std::make_unique<param_handlers::DriverParamHandler>(nodeHandle, "driver");
     ph->declareParams();
-    getDeviceType();
+    if(!getDeviceType()) return;
     createPipeline();
     setupQueues();
     setIR();
@@ -86,7 +98,7 @@ void Driver::onConfigure() {
         const auto imuSensor = ph->getParam<std::string>("i_tf_imu_sensor");
         auto detectedImu = ph->getParam<std::string>("i_tf_imu_from_descr") == "true" && imuSensor.empty() ? device->getConnectedIMU() : "";
         if(detectedImu == "NONE") detectedImu = "";
-        tfPub = std::make_unique<depthai_bridge::TFPublisher>(shared_from_this(),
+        tfPub = std::make_unique<depthai_bridge::TFPublisher>(nodeHandle,
                                                               device->readCalibration(),
                                                               device->getConnectedCameraFeatures(),
                                                               ph->getParam<std::string>("i_tf_device_name"),
@@ -115,7 +127,7 @@ void Driver::onConfigure() {
     }
     depthai_bridge::OutputRotation rotation(ph->getParam<int>("i_output_rotation_deg"));
     if(rotation.enabled()) {
-        rotationTfPub = std::make_unique<tf2_ros::StaticTransformBroadcaster>(shared_from_this());
+        rotationTfPub = std::make_unique<tf2_ros::StaticTransformBroadcaster>(nodeHandle);
         std::vector<geometry_msgs::msg::TransformStamped> transforms;
         auto prefix = depthai_bridge::resolveFramePrefix(ph->getParam<std::string>("i_tf_prefix"), get_name());
         for(const auto& camera : device->getConnectedCameraFeatures()) {
@@ -127,6 +139,7 @@ void Driver::onConfigure() {
         rotationTfPub->sendTransform(transforms);
     }
     pipeline->start();
+    camRunning = true;
     const auto* rosDistro = std::getenv("ROS_DISTRO");
     RCLCPP_WARN(get_logger(),
                 "If you detect any issues with %s release, please report "
@@ -135,6 +148,8 @@ void Driver::onConfigure() {
 }
 
 void Driver::diagCB(const diagnostic_msgs::msg::DiagnosticArray::SharedPtr msg) {
+    std::lock_guard<std::recursive_mutex> lock(lifecycleMutex);
+    if(!camRunning || !ph) return;
     for(const auto& status : msg->status) {
         if(status.name == get_name() + std::string(": sys_logger")) {
             if(status.level == diagnostic_msgs::msg::DiagnosticStatus::ERROR) {
@@ -147,48 +162,66 @@ void Driver::diagCB(const diagnostic_msgs::msg::DiagnosticArray::SharedPtr msg) 
     }
 }
 
-void Driver::start() {
-    RCLCPP_INFO(this->get_logger(), "Starting driver.");
-    if(!camRunning) {
-        onConfigure();
-    } else {
-        RCLCPP_INFO(this->get_logger(), "Driver already running!.");
+bool Driver::start() {
+    std::lock_guard<std::recursive_mutex> lock(lifecycleMutex);
+    if(camRunning) {
+        RCLCPP_INFO(get_logger(), "Driver already running!");
+        return true;
     }
+    if(!rclcpp::ok(get_node_base_interface()->get_context())) return false;
+    RCLCPP_INFO(get_logger(), "Starting driver.");
+    startError.clear();
+    starting = true;
+    try {
+        onConfigure();
+        if(!camRunning) startError = "Driver startup cancelled";
+    } catch(const std::exception& error) {
+        startError = error.what();
+        if(rclcpp::ok(get_node_base_interface()->get_context())) RCLCPP_ERROR(get_logger(), "Driver startup failed: %s", startError.c_str());
+    }
+    starting = false;
+    if(!camRunning) stop();
+    return camRunning;
 }
 
 void Driver::stop() {
-    if(rclcpp::ok()) {
-        RCLCPP_INFO(get_logger(), "Stopping driver.");
-    }
-    if(camRunning) {
-        pipeline->stop();
-        // stop() closes queues but does not join host-node callback threads.
-        // Their ROS callback owners must remain alive until wait() completes.
-        pipeline->wait();
-        generator.reset();
-        camRunning = false;
-        if(rclcpp::ok()) {
-            RCLCPP_INFO(get_logger(), "Driver stopped!");
+    std::lock_guard<std::recursive_mutex> lock(lifecycleMutex);
+    const bool wasRunning = camRunning.exchange(false);
+    // Keep callback owners alive until every SDK host thread has finished,
+    // including when startup failed partway through configuration.
+    if(pipeline) {
+        try {
+            pipeline->stop();
+        } catch(const std::exception& error) {
+            RCLCPP_ERROR(get_logger(), "Stopping pipeline failed: %s", error.what());
         }
-    } else {
-        if(rclcpp::ok()) {
-            RCLCPP_INFO(get_logger(), "Driver already stopped!");
+        try {
+            pipeline->wait();
+        } catch(const std::exception& error) {
+            RCLCPP_ERROR(get_logger(), "Waiting for pipeline shutdown failed: %s", error.what());
         }
     }
+    generator.reset();
+    pipeline.reset();
+    if(device) {
+        try {
+            device->close();
+        } catch(const std::exception& error) {
+            RCLCPP_ERROR(get_logger(), "Closing device failed: %s", error.what());
+        }
+        device.reset();
+    }
+    tfPub.reset();
     rotationTfPub.reset();
-    if(!rclcpp::ok(get_node_base_interface()->get_context())) {
-        // Dynamic-calibration workers live until their nodes are destroyed. Release
-        // them before process-wide OpenCV state is torn down. Keep the stopped
-        // pipeline available to services while the ROS context is still alive.
-        pipeline.reset();
-        tfPub.reset();
-        // The parameter handler owns a shared pointer back to this node.
-        // Break that cycle so ROS/DDS entities die before middleware unload.
+    if(rclcpp::ok(get_node_base_interface()->get_context())) {
+        RCLCPP_INFO(get_logger(), wasRunning ? "Driver stopped!" : "Driver already stopped!");
+    } else {
         ph.reset();
     }
 }
 
 void Driver::restart() {
+    std::lock_guard<std::recursive_mutex> lock(lifecycleMutex);
     RCLCPP_ERROR(get_logger(), "Restarting driver");
     stop();
     start();
@@ -200,6 +233,7 @@ void Driver::restart() {
 }
 
 void Driver::saveCalib() {
+    std::lock_guard<std::recursive_mutex> lock(lifecycleMutex);
     if(!device || device->isClosed()) {
         throw std::runtime_error("Cannot save calibration: device is not connected");
     }
@@ -228,10 +262,8 @@ void Driver::saveCalibCB(const Trigger::Request::SharedPtr /*req*/, Trigger::Res
 }
 
 void Driver::savePipeline() {
-    if(!device || !pipeline) {
-        throw std::runtime_error("Cannot save pipeline: no pipeline has been configured");
-    }
-    if(device->isClosed()) {
+    std::lock_guard<std::recursive_mutex> lock(lifecycleMutex);
+    if(!device || !pipeline || device->isClosed()) {
         throw std::runtime_error("Cannot save pipeline: device is not connected; start the driver before saving");
     }
     std::stringstream savePath;
@@ -258,15 +290,17 @@ void Driver::savePipelineCB(const Trigger::Request::SharedPtr /*req*/, Trigger::
 }
 
 void Driver::startCB(const Trigger::Request::SharedPtr /*req*/, Trigger::Response::SharedPtr res) {
-    start();
-    res->success = true;
+    std::lock_guard<std::recursive_mutex> lock(lifecycleMutex);
+    res->success = start();
+    res->message = res->success ? "Driver started" : startError;
+    if(res->success) RCLCPP_INFO(get_logger(), "Driver ready!");
 }
 void Driver::stopCB(const Trigger::Request::SharedPtr /*req*/, Trigger::Response::SharedPtr res) {
     stop();
     res->success = true;
 }
-void Driver::getDeviceType() {
-    startDevice();
+bool Driver::getDeviceType() {
+    if(!startDevice()) return false;
     platform = device->getPlatform();
     auto boardID = device->readCalibration2().getEepromData().boardName;
     RCLCPP_DEBUG(get_logger(), "Board ID: %s", boardID.c_str());
@@ -285,6 +319,7 @@ void Driver::getDeviceType() {
             RCLCPP_DEBUG(get_logger(), "IR Drivers present");
         }
     }
+    return true;
 }
 
 void Driver::createPipeline() {
@@ -296,7 +331,7 @@ void Driver::createPipeline() {
     if(!ph->getParam<std::string>("i_external_calibration_path").empty()) {
         loadCalib(ph->getParam<std::string>("i_external_calibration_path"));
     }
-    generator->createPipeline(shared_from_this(), device, pipeline, ph->getParam<bool>("i_rs_compat"));
+    generator->createPipeline(nodeHandle, device, pipeline, ph->getParam<bool>("i_rs_compat"));
     if(ph->getParam<bool>("i_pipeline_dump")) {
         savePipeline();
     }
@@ -307,9 +342,10 @@ void Driver::createPipeline() {
 
 void Driver::setupQueues() {}
 
-void Driver::startDevice() {
-    rclcpp::Rate r(1.0);
-    while(rclcpp::ok() && !camRunning) {
+bool Driver::startDevice() {
+    const auto context = get_node_base_interface()->get_context();
+    bool connected = false;
+    while(rclcpp::ok(context) && !connected) {
         auto deviceId = ph->getParam<std::string>("i_device_id");
         auto ip = ph->getParam<std::string>("i_ip");
         auto usb_id = ph->getParam<std::string>("i_usb_port_id");
@@ -317,11 +353,14 @@ void Driver::startDevice() {
             if(deviceId.empty() && ip.empty() && usb_id.empty()) {
                 RCLCPP_INFO(get_logger(), "No ip/ID specified, connecting to the next available device.");
                 auto info = dai::Device::getAnyAvailableDevice();
+                if(!rclcpp::ok(context)) return false;
+                if(!std::get<0>(info)) throw std::runtime_error("No devices detected!");
                 auto speed = ph->getUSBSpeed();
                 device = std::make_shared<dai::Device>(std::get<1>(info), speed);
-                camRunning = true;
+                connected = true;
             } else {
                 std::vector<dai::DeviceInfo> availableDevices = dai::Device::getAllAvailableDevices();
+                if(!rclcpp::ok(context)) return false;
                 if(availableDevices.size() == 0) {
                     // autodiscovery might not work so try connecting via IP directly if set
                     if(!ip.empty()) {
@@ -338,7 +377,7 @@ void Driver::startDevice() {
                         RCLCPP_INFO(get_logger(), "Connecting to the device using ID: %s", deviceId.c_str());
                         if(info.state == X_LINK_UNBOOTED || info.state == X_LINK_BOOTLOADER || info.state == X_LINK_GATE) {
                             device = std::make_shared<dai::Device>(info, speed);
-                            camRunning = true;
+                            connected = true;
                         } else if(info.state == X_LINK_BOOTED || info.state == X_LINK_GATE_BOOTED) {
                             throw std::runtime_error("Device is already booted in different process.");
                         }
@@ -346,7 +385,7 @@ void Driver::startDevice() {
                         RCLCPP_INFO(get_logger(), "Connecting to the device using ip: %s", ip.c_str());
                         if(info.state == X_LINK_UNBOOTED || info.state == X_LINK_BOOTLOADER || info.state == X_LINK_GATE) {
                             device = std::make_shared<dai::Device>(info);
-                            camRunning = true;
+                            connected = true;
                         } else if(info.state == X_LINK_BOOTED || info.state == X_LINK_GATE_BOOTED) {
                             throw std::runtime_error("Device is already booted in different process...");
                         }
@@ -354,7 +393,7 @@ void Driver::startDevice() {
                         RCLCPP_INFO(get_logger(), "Connecting to the device using USB ID: %s", usb_id.c_str());
                         if(info.state == X_LINK_UNBOOTED || info.state == X_LINK_BOOTLOADER || info.state == X_LINK_GATE) {
                             device = std::make_shared<dai::Device>(info, speed);
-                            camRunning = true;
+                            connected = true;
                         } else if(info.state == X_LINK_BOOTED || info.state == X_LINK_GATE_BOOTED) {
                             throw std::runtime_error("Device is already booted in different process.");
                         }
@@ -364,10 +403,15 @@ void Driver::startDevice() {
                 }
             }
         } catch(const std::runtime_error& e) {
-            RCLCPP_ERROR(get_logger(), "%s", e.what());
+            if(rclcpp::ok(context)) RCLCPP_ERROR(get_logger(), "%s", e.what());
         }
-        r.sleep();
+        // Context shutdown callbacks may be waiting for lifecycleMutex. Poll the
+        // context rather than using Context::sleep_for(), which wakes after them.
+        for(int i = 0; !connected && i < 10 && rclcpp::ok(context); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
     }
+    if(!connected || !rclcpp::ok(context)) return false;
 
     RCLCPP_INFO(get_logger(), "Driver with ID: %s and Name: %s connected!", device->getDeviceId().c_str(), device->getDeviceInfo().name.c_str());
     auto protocol = device->getDeviceInfo().getXLinkDeviceDesc().protocol;
@@ -380,6 +424,7 @@ void Driver::startDevice() {
                     "PoE device detected. Consider enabling low bandwidth for specific image topics (see "
                     "Readme->DepthAI ROS Driver->Specific device configurations).");
     }
+    return true;
 }
 
 void Driver::setIR() {
@@ -396,24 +441,36 @@ void Driver::setIR() {
 }
 
 rcl_interfaces::msg::SetParametersResult Driver::parameterCB(const std::vector<rclcpp::Parameter>& params) {
-    for(const auto& p : params) {
-        bool hasIR = true;
-        if(platform == dai::Platform::RVC2) {
-            hasIR = !device->getIrDrivers().empty();
-        }
-        if(ph->getParam<bool>("i_enable_ir") && hasIR) {
-            if(p.get_name() == ph->getFullParamName("r_laser_dot_intensity")) {
-                float laserdotIntensity = p.get_value<float>();
-                device->setIrLaserDotProjectorIntensity(laserdotIntensity);
-            } else if(p.get_name() == ph->getFullParamName("r_floodlight_intensity")) {
-                float floodlightIntensity = p.get_value<float>();
-                device->setIrFloodLightIntensity(floodlightIntensity);
+    rcl_interfaces::msg::SetParametersResult res;
+    // ROS invokes this while holding its parameter mutex. Never wait for a
+    // transition which may itself be declaring/reading parameters.
+    std::unique_lock<std::recursive_mutex> lock(lifecycleMutex, std::try_to_lock);
+    if(!lock.owns_lock()) {
+        res.successful = false;
+        res.reason = "Driver is starting or stopping; retry the parameter update";
+        return res;
+    }
+    res.successful = true;
+    // Keep updates in the ROS parameter store for the next start. Do not touch
+    // closed devices, absent generators, or a partially constructed pipeline.
+    if(!camRunning || starting) return res;
+    try {
+        for(const auto& p : params) {
+            if((p.get_name() == ph->getFullParamName("r_laser_dot_intensity") || p.get_name() == ph->getFullParamName("r_floodlight_intensity"))
+               && ph->getParam<bool>("i_enable_ir")) {
+                if(platform == dai::Platform::RVC2 && device->getIrDrivers().empty()) continue;
+                if(p.get_name() == ph->getFullParamName("r_laser_dot_intensity")) {
+                    device->setIrLaserDotProjectorIntensity(p.get_value<float>());
+                } else {
+                    device->setIrFloodLightIntensity(p.get_value<float>());
+                }
             }
         }
+        generator->updateParams(params);
+    } catch(const std::exception& error) {
+        res.successful = false;
+        res.reason = error.what();
     }
-    generator->updateParams(params);
-    rcl_interfaces::msg::SetParametersResult res;
-    res.successful = true;
     return res;
 }
 

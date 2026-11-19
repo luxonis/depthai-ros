@@ -138,8 +138,20 @@ class TestDriverLaunch(unittest.TestCase):
             finally:
                 self.node.destroy_client(client)
 
+        # A stopped driver stages parameter changes without touching closed SDK
+        # objects. The staged value must survive reconfiguration on start.
+        client = self.node.create_client(SetParameters, "/oak/set_parameters")
+        future = client.call_async(SetParameters.Request(parameters=[Parameter(
+            name="rgb.r_iso", value=ParameterValue(type=ParameterType.PARAMETER_INTEGER, integer_value=400))]))
+        rclpy.spin_until_future_complete(self.node, future, timeout_sec=5)
+        self.assertTrue(future.done())
+        self.assertTrue(future.result().results[0].successful)
+        self.node.destroy_client(client)
+
         self.assertTrue(self.testHelper.testTriggerService("/oak/start_driver", timeout=15))
         proc_output.assertWaitFor("Driver ready!", timeout=10.0, stream="stderr")
+        self.assertEqual(self.testHelper.getParameter("rgb.r_iso").integer_value, 400)
+        self.assertTrue(self.testHelper.testIncomingMessages(Image, "/oak/rgb/image_raw", min_messages=5, timeout=15))
 
     def test_save_calibration(self, proc_output):
         self.assertTrue(self.testHelper.testTriggerService("/oak/save_calibration"))
