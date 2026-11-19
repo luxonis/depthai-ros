@@ -54,7 +54,7 @@ def generate_test_description():
 
 @unittest.skipUnless(DEVICE, "Set DEPTHAI_ROTATION_TEST_DEVICE for hardware integration")
 class TestSyncedCompression(unittest.TestCase):
-    def test_transport_delivers_encoded_or_decoded_images_and_calibration(self):
+    def test_transport_delivers_encoded_or_decoded_images_and_calibration(self, proc_output):
         rclpy.init()
         node = rclpy.create_node("synced_compression_test")
         messages, counts = {}, {}
@@ -70,6 +70,41 @@ class TestSyncedCompression(unittest.TestCase):
             node.create_subscription(CameraInfo, "/oak/rgb/camera_info",
                                      lambda msg: receive("info", msg), qos_profile_sensor_data)]
         try:
+            if not COMPRESSED and PROFILE != 4:
+                proc_output.assertWaitFor(
+                    "Raw decoding of H264/H265 is unsupported; set i_publish_compressed=true or use MJPEG",
+                    timeout=30, stream="stderr")
+                # Configuration rejection must leave the process alive for
+                # parameter correction, without publishing invalid images.
+                from rcl_interfaces.srv import GetParameters, SetParameters
+                from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
+                from std_srvs.srv import Trigger
+                client = node.create_client(GetParameters, "/oak/get_parameters")
+                self.assertTrue(client.wait_for_service(timeout_sec=10))
+                future = client.call_async(GetParameters.Request(names=["rgb.i_publish_compressed"]))
+                rclpy.spin_until_future_complete(node, future, timeout_sec=5)
+                self.assertIsNotNone(future.result())
+                self.assertFalse(future.result().values[0].bool_value)
+                deadline = time.monotonic() + 2
+                while time.monotonic() < deadline:
+                    rclpy.spin_once(node, timeout_sec=.1)
+                self.assertEqual(messages, {})
+                setter = node.create_client(SetParameters, "/oak/set_parameters")
+                self.assertTrue(setter.wait_for_service(timeout_sec=5))
+                future = setter.call_async(SetParameters.Request(parameters=[Parameter(
+                    name="rgb.i_low_bandwidth_profile",
+                    value=ParameterValue(type=ParameterType.PARAMETER_INTEGER, integer_value=4))]))
+                rclpy.spin_until_future_complete(node, future, timeout_sec=5)
+                self.assertIsNotNone(future.result())
+                self.assertTrue(future.result().results[0].successful)
+                starter = node.create_client(Trigger, "/oak/start_driver")
+                self.assertTrue(starter.wait_for_service(timeout_sec=5))
+                future = starter.call_async(Trigger.Request())
+                rclpy.spin_until_future_complete(node, future, timeout_sec=30)
+                self.assertIsNotNone(future.result())
+                self.assertTrue(future.result().success, future.result().message)
+                # Continue below and require valid decoded MJPEG images from the
+                # corrected configuration, without restarting the ROS component.
             deadline = time.monotonic() + 45
             while time.monotonic() < deadline:
                 rclpy.spin_once(node, timeout_sec=0.1)

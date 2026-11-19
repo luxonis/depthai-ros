@@ -95,6 +95,7 @@ class TestEncodedOutputs(unittest.TestCase):
                         self.assertIsNotNone(decoded)
                         self.assertEqual((decoded.shape[1], decoded.shape[0]), expected)
                     else:
+                        self.assertEqual(msg.pts, msg.header.stamp.sec * 1000000000 + msg.header.stamp.nanosec)
                         self.assertEqual(msg.encoding, CODEC)
                         self.assertEqual((msg.width, msg.height), expected)
                         units = re.split(b'\x00\x00\x00?\x01', bytes(streams[role + '/packet']))[1:]

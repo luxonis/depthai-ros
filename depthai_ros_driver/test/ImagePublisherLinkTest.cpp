@@ -146,3 +146,78 @@ TEST(ImagePublisherLink, Rvc4DisparityEncodingPreservesValuesAndRawConsumers) {
     }
     context->shutdown("test complete");
 }
+
+TEST(ImagePublisherLink, RejectsVideoCodecsWhenRawDecodingIsRequested) {
+    const auto* deviceId = std::getenv("DEPTHAI_ROTATION_TEST_DEVICE");
+    if(!deviceId) GTEST_SKIP() << "Select a device explicitly";
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    auto device = std::make_shared<dai::Device>(dai::DeviceInfo(deviceId));
+    auto context = std::make_shared<rclcpp::Context>();
+    context->init(0, nullptr);
+    {
+        auto node = std::make_shared<rclcpp::Node>("video_decode_config_test", rclcpp::NodeOptions().context(context));
+        for(auto profile : {dai::VideoEncoderProperties::Profile::H264_BASELINE, dai::VideoEncoderProperties::Profile::H265_MAIN}) {
+            auto pipeline = std::make_shared<dai::Pipeline>(device);
+            auto source = pipeline->create<dai::node::ImageManip>();
+            depthai_ros_driver::utils::VideoEncoderConfig encoding;
+            encoding.enabled = true;
+            encoding.profile = profile;
+            depthai_ros_driver::dai_nodes::sensor_helpers::ImagePublisher publisher(node, pipeline, "test", &source->out, true, false, encoding);
+            depthai_ros_driver::utils::ImgPublisherConfig publication;
+            publication.publishCompressed = false;
+            EXPECT_THROW(publisher.setup(device, {}, publication), std::invalid_argument);
+        }
+    }
+    context->shutdown("test complete");
+}
+
+TEST(ImagePublisherLink, DropsCorruptJpegAndContinuesPublishingValidFrames) {
+    const auto* deviceId = std::getenv("DEPTHAI_ROTATION_TEST_DEVICE");
+    if(!deviceId) GTEST_SKIP() << "Select a device explicitly";
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    auto device = std::make_shared<dai::Device>(dai::DeviceInfo(deviceId));
+    rclcpp::init(0, nullptr);
+    {
+        auto node = std::make_shared<rclcpp::Node>("decode_error_test");
+        auto pipeline = std::make_shared<dai::Pipeline>(device);
+        auto source = pipeline->create<dai::node::ImageManip>();
+        depthai_ros_driver::utils::VideoEncoderConfig encoding;
+        encoding.enabled = true;
+        depthai_ros_driver::dai_nodes::sensor_helpers::ImagePublisher publisher(node, pipeline, "jpeg", &source->out, true, false, encoding);
+        depthai_ros_driver::utils::ImgConverterConfig converter;
+        converter.tfPrefix = "optical";
+        converter.lowBandwidth = true;
+        converter.encoding = dai::ImgFrame::Type::NV12;
+        depthai_ros_driver::utils::ImgPublisherConfig config;
+        config.width = 64;
+        config.height = 48;
+        config.topicName = "/jpeg_test";
+        config.socket = dai::CameraBoardSocket::CAM_A;
+        config.lazyPub = false;
+        publisher.setup(device, converter, config);
+        int count = 0;
+        auto subscription = node->create_subscription<sensor_msgs::msg::Image>("/jpeg_test/image_raw", 10, [&](sensor_msgs::msg::Image::ConstSharedPtr msg) {
+            ++count;
+            EXPECT_EQ(msg->width, 64u);
+            EXPECT_EQ(msg->height, 48u);
+            EXPECT_EQ(msg->data.size(), 64u * 48u * 3u);
+        });
+        auto frame = std::make_shared<dai::EncodedFrame>();
+        frame->setTimestamp(std::chrono::steady_clock::now());
+        frame->setProfile(dai::EncodedFrame::Profile::JPEG);
+        frame->transformation = dai::ImgTransformation(64, 48, {{{40, 0, 32}, {0, 40, 24}, {0, 0, 1}}});
+        frame->setData(std::vector<uint8_t>{0, 1, 2, 3});
+        EXPECT_NO_THROW(publisher.publish(frame));
+        std::vector<uint8_t> jpeg;
+        EXPECT_TRUE(cv::imencode(".jpg", cv::Mat(48, 64, CV_8UC3, cv::Scalar::all(128)), jpeg));
+        frame->setData(jpeg);
+        EXPECT_NO_THROW(publisher.publish(frame));
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while(count < 1 && std::chrono::steady_clock::now() < deadline) {
+            rclcpp::spin_some(node);
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        EXPECT_EQ(count, 1);
+    }
+    rclcpp::shutdown();
+}

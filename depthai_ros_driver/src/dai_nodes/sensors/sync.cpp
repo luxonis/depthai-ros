@@ -38,12 +38,17 @@ void Sync::setupQueues(std::shared_ptr<dai::Device> /* device */) {
                 // find publisher by message namespace
                 for(auto& pub : publishers) {
                     if(pub->getQueueName() == msg.first) {
-                        auto data = pub->convertData(msg.second);
-                        if(firstMsg) {
-                            timestamp = data->info->header.stamp;
-                            firstMsg = false;
+                        try {
+                            auto data = pub->convertData(msg.second);
+                            if(firstMsg) {
+                                timestamp = data->info->header.stamp;
+                                firstMsg = false;
+                            }
+                            pub->publish(std::move(data), timestamp);
+                        } catch(const std::exception& error) {
+                            RCLCPP_WARN_THROTTLE(
+                                getROSNode()->get_logger(), *getROSNode()->get_clock(), 5000, "Dropping invalid synchronized image: %s", error.what());
                         }
-                        pub->publish(std::move(data), timestamp);
                     }
                 }
             }

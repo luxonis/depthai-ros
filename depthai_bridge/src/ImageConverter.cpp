@@ -1,5 +1,7 @@
 #include "depthai_bridge/ImageConverter.hpp"
 
+#include <stdexcept>
+
 #if __has_include("cv_bridge/cv_bridge.hpp")
     #include "cv_bridge/cv_bridge.hpp"
 #else
@@ -68,39 +70,36 @@ ImageMsgs::Image ImageConverter::toRosMsgRawPtr(std::shared_ptr<dai::EncodedFram
     outImageMsg.header = header;
 
     if(fromBitstream) {
+        if(inData->getProfile() != dai::EncodedFrame::Profile::JPEG) {
+            throw std::invalid_argument("Raw video decoding is unsupported; publish H264/H265 as FFmpeg packets or use MJPEG");
+        }
         std::string encoding;
         int decodeFlags;
-        int channels;
         cv::Mat output;
         switch(srcType) {
             case dai::ImgFrame::Type::BGR888i: {
                 encoding = sensor_msgs::image_encodings::BGR8;
                 decodeFlags = cv::IMREAD_COLOR;
-                channels = CV_8UC3;
                 break;
             }
             case dai::ImgFrame::Type::NV12: {
                 encoding = sensor_msgs::image_encodings::BGR8;
                 decodeFlags = cv::IMREAD_COLOR;
-                channels = CV_8UC1;
                 break;
             }
             case dai::ImgFrame::Type::RGB888i: {
                 encoding = sensor_msgs::image_encodings::RGB8;
                 decodeFlags = cv::IMREAD_COLOR;
-                channels = CV_8UC3;
                 break;
             }
             case dai::ImgFrame::Type::GRAY8: {
                 encoding = sensor_msgs::image_encodings::MONO8;
                 decodeFlags = cv::IMREAD_GRAYSCALE;
-                channels = CV_8UC1;
                 break;
             }
             case dai::ImgFrame::Type::RAW8: {
-                encoding = sensor_msgs::image_encodings::TYPE_16UC1;
-                decodeFlags = cv::IMREAD_ANYDEPTH;
-                channels = CV_16UC1;
+                encoding = dispToDepth ? sensor_msgs::image_encodings::TYPE_16UC1 : sensor_msgs::image_encodings::MONO8;
+                decodeFlags = cv::IMREAD_GRAYSCALE;
                 break;
             }
             default: {
@@ -109,7 +108,11 @@ ImageMsgs::Image ImageConverter::toRosMsgRawPtr(std::shared_ptr<dai::EncodedFram
             }
         }
 
-        output = cv::imdecode(cv::Mat(1, inData->getData().size(), channels, inData->getData().data()), decodeFlags);
+        // Encoded bytes are always an 8-bit byte stream, independent of the
+        // decoded image's channel count or depth representation.
+        output = cv::imdecode(cv::Mat(1, inData->getData().size(), CV_8UC1, inData->getData().data()), decodeFlags);
+        if(output.empty()) throw std::runtime_error("Failed to decode MJPEG frame");
+        if(srcType == dai::ImgFrame::Type::RGB888i) cv::cvtColor(output, output, cv::COLOR_BGR2RGB);
 
         // converting disparity
         if(dispToDepth) {

@@ -2,6 +2,13 @@
 Changelog for package depthai_bridge
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Decode JPEG payloads as byte streams, preserve RGB/grayscale layout, and produce valid metric depth from compressed disparity.
+* Reject unsupported raw video decoding and corrupted JPEG payloads instead of publishing empty images.
+* Require DepthAI 3.12.0 for the APIs used by the bridge and rotated neural-network inputs.
+* Preserve 64-bit FFmpeg presentation timestamps instead of wrapping every 4.3 seconds.
+
 3.4.0 (2026-08-18)
 ------------------
 * Fixes for ROS lyrical

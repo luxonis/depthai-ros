@@ -71,6 +71,9 @@ ImagePublisher::ImagePublisher(std::shared_ptr<rclcpp::Node> node,
     }
 }
 void ImagePublisher::setup(std::shared_ptr<dai::Device> device, const utils::ImgConverterConfig& convConf, const utils::ImgPublisherConfig& pubConf) {
+    if(encConfig.enabled && !pubConf.publishCompressed && encConfig.profile != dai::VideoEncoderProperties::Profile::MJPEG) {
+        throw std::invalid_argument("Raw decoding of H264/H265 is unsupported; set i_publish_compressed=true or use MJPEG");
+    }
     convConfig = convConf;
     pubConfig = pubConf;
     if(encoderInput) encoderInput->setMaxOutputFrameSize(pubConfig.width * pubConfig.height * 3);
@@ -363,8 +366,12 @@ void ImagePublisher::publish(std::shared_ptr<Image> img, rclcpp::Time timestamp)
 
 void ImagePublisher::publish(const std::shared_ptr<dai::ADatatype>& data) {
     if(rclcpp::ok()) {
-        auto img = convertData(data);
-        publish(img);
+        try {
+            auto img = convertData(data);
+            publish(img);
+        } catch(const std::exception& error) {
+            RCLCPP_WARN_THROTTLE(node->get_logger(), *node->get_clock(), 5000, "Dropping invalid image: %s", error.what());
+        }
     }
 }
 }  // namespace sensor_helpers
