@@ -228,7 +228,7 @@ void ImageConverter::toRosFFMPEGPacket(std::shared_ptr<dai::EncodedFrame> inData
     outFrameMsg.width = inData->getWidth();
     outFrameMsg.height = inData->getHeight();
     outFrameMsg.encoding = ffmpegEncoding;
-    outFrameMsg.pts = header.stamp.sec * 1000000000 + header.stamp.nanosec;  // in nanoseconds
+    outFrameMsg.pts = static_cast<uint64_t>(header.stamp.sec) * 1000000000ULL + header.stamp.nanosec;
     outFrameMsg.flags = (int)(ft == dai::EncodedFrame::FrameType::I);
     outFrameMsg.is_bigendian = false;
     outFrameMsg.data.reserve(inData->getData().size());

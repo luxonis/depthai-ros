@@ -219,6 +219,28 @@ TEST_F(ImageConverterTest, ToRosFFMPEGPacketTest) {
     EXPECT_EQ(outImageMsgs.front().height, 240u);
 }
 
+TEST_F(ImageConverterTest, VideoPacketTimestampsPreserveNanosecondsAndRemainMonotonic) {
+    ImageConverter converter("test_frame", true, false);
+    auto frame = std::make_shared<dai::EncodedFrame>();
+    frame->setWidth(640);
+    frame->setHeight(384);
+    const auto start = std::chrono::steady_clock::now();
+    uint64_t previous = 0;
+    // Cross multiple 32-bit nanosecond wraps without waiting in real time.
+    for(int seconds = 0; seconds <= 9; ++seconds) {
+        SCOPED_TRACE(seconds);
+        frame->setTimestamp(start + std::chrono::seconds(seconds));
+        std::deque<FFMPEGMsgs::FFMPEGPacket> packets;
+        converter.toRosFFMPEGPacket(frame, packets);
+        ASSERT_EQ(packets.size(), 1u);
+        const auto& packet = packets.front();
+        const uint64_t expected = uint64_t(packet.header.stamp.sec) * 1000000000ULL + packet.header.stamp.nanosec;
+        EXPECT_EQ(packet.pts, expected);
+        if(seconds) EXPECT_EQ(packet.pts - previous, 1000000000ULL);
+        previous = packet.pts;
+    }
+}
+
 TEST_F(ImageConverterTest, ToRosMsgTest) {
     ImageConverter converter("test_frame", true, false);
     std::shared_ptr<dai::ImgFrame> inData = std::make_shared<dai::ImgFrame>();
