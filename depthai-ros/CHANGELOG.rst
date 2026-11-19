@@ -2,14 +2,6 @@
 Changelog for package depthai-ros
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
-* Require DepthAI 3.12.0 for the APIs used by the bridge and rotated neural-network inputs.
-* Preserve 64-bit FFmpeg presentation timestamps instead of wrapping every 4.3 seconds.
-* Release running camera components on unload, stage stopped-state parameters safely, and cancel missing-device startup cleanly.
-* Reject unsupported H264/H265 raw decoding and allow configuration correction without restarting the component.
-* Keep output rotation on the device and document the RVC2 quarter-turn throughput limitation.
-
 3.3.0 (2026-06-10)
 ------------------
 * Require DepthAI 3.7.1 packages.
