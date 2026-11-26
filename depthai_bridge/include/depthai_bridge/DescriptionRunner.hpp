@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include "depthai_bridge/DescriptionConfig.hpp"
+
 namespace depthai_bridge {
 namespace detail {
 // Preserve develop's replacement semantics: a custom argument string owns all
@@ -18,7 +20,7 @@ inline std::vector<std::string> descriptionCommand(const std::string& share,
                                                    const std::string& customArgs,
                                                    const std::string& detectedImu,
                                                    const std::vector<std::string>& mappings,
-                                                   const std::string& python = "python3") {
+                                                   const std::string& python = descriptionPython) {
     std::vector<std::string> arguments = {python, share + "/scripts/resolve_description.py", "--output=json"};
     if(!customArgs.empty()) {
         arguments.push_back("--description=" + (customDescription.empty() ? share + "/urdf/base_descr.urdf.xacro" : customDescription));

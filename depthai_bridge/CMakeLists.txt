@@ -68,6 +68,13 @@ file(
 
 add_library(${PROJECT_NAME} SHARED ${LIB_SRC})
 
+configure_file(
+  cmake/DescriptionConfig.hpp.in
+  generated/include/depthai_bridge/DescriptionConfig.hpp
+  @ONLY)
+target_include_directories(${PROJECT_NAME} PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated/include>)
+
 target_link_libraries(
   ${PROJECT_NAME}
   PUBLIC
@@ -97,6 +104,8 @@ target_link_libraries(
 ament_export_targets(${PROJECT_NAME}Targets HAS_LIBRARY_TARGET)
 
 install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/include/depthai_bridge/DescriptionConfig.hpp
+  DESTINATION include/${PROJECT_NAME}/depthai_bridge)
 
 install(
   TARGETS ${PROJECT_NAME}
