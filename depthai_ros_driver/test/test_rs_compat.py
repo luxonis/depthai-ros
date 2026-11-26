@@ -62,7 +62,7 @@ def generate_test_description():
             "pointcloud.enable": "false",
             "enable_color": "true",
             "enable_depth": "true",
-            "enable_infra1": "false",
+            "enable_infra1": "true",
             "enable_infra2": "false",
             "depth_module.depth_profile": "640,400,30",
             "rgb_camera.color_profile": "640,400,30",
@@ -122,6 +122,12 @@ class TestDriverLaunch(unittest.TestCase):
                 CameraInfo, "/camera/camera/depth/camera_info"
             )
         )
+
+    def test_published_infrared(self):
+        self.assertTrue(self.testHelper.testIncomingMessages(
+            Image, "/camera/camera/infra1/image_rect_raw"))
+        self.assertTrue(self.testHelper.testIncomingMessages(
+            CameraInfo, "/camera/camera/infra1/camera_info"))
 
     def test_published_imu_messages(self, proc_output):
         # RVC4 fusion initialization can exceed the five-second image timeout.

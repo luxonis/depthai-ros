@@ -345,7 +345,9 @@ void Driver::setupQueues() {}
 bool Driver::startDevice() {
     const auto context = get_node_base_interface()->get_context();
     bool connected = false;
-    while(rclcpp::ok(context) && !connected) {
+    // Bound discovery so failed restarts release the lifecycle mutex.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while(rclcpp::ok(context) && !connected && std::chrono::steady_clock::now() < deadline) {
         auto deviceId = ph->getParam<std::string>("i_device_id");
         auto ip = ph->getParam<std::string>("i_ip");
         auto usb_id = ph->getParam<std::string>("i_usb_port_id");
@@ -411,7 +413,10 @@ bool Driver::startDevice() {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
     }
-    if(!connected || !rclcpp::ok(context)) return false;
+    if(!connected || !rclcpp::ok(context)) {
+        RCLCPP_ERROR(get_logger(), "Device discovery failed; update device parameters and retry start_driver.");
+        return false;
+    }
 
     RCLCPP_INFO(get_logger(), "Driver with ID: %s and Name: %s connected!", device->getDeviceId().c_str(), device->getDeviceInfo().name.c_str());
     auto protocol = device->getDeviceInfo().getXLinkDeviceDesc().protocol;

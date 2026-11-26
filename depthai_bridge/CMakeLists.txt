@@ -67,7 +67,6 @@ file(
   "src/TrackSpatialDetectionConverter.cpp")
 
 add_library(${PROJECT_NAME} SHARED ${LIB_SRC})
-target_compile_definitions(${PROJECT_NAME} PRIVATE DEPTHAI_DESCRIPTION_PYTHON="${Python3_EXECUTABLE}")
 
 target_link_libraries(
   ${PROJECT_NAME}

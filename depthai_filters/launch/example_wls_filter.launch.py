@@ -55,7 +55,7 @@ def generate_launch_description():
 
     declared_arguments = [
         DeclareLaunchArgument("name", default_value="oak"),
-        DeclareLaunchArgument("disparity_scale", default_value="8.0",
+        DeclareLaunchArgument("disparity_scale",
                               description="Raw units per disparity pixel: RVC2 default 8; RVC4 StereoDepth 64"),
         DeclareLaunchArgument("params_file", default_value=os.path.join(depthai_filters_prefix, 'config', 'wls.yaml')),
     ]

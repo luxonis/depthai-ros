@@ -278,7 +278,7 @@ void Stereo::setupRectQueue(std::shared_ptr<dai::Device> device,
     pubConfig.undistorted = true;
     pubConfig.width = ph->getParam<int>("i_width");
     pubConfig.height = ph->getParam<int>("i_height");
-    pubConfig.topicName = "~/" + sensorName + "_rectified";
+    pubConfig.topicName = "~/" + sensorName + (rsCompatibilityMode() ? "" : "_rectified");
     pubConfig.topicSuffix = rsCompatibilityMode() ? "/image_rect_raw" : "/image_rect";
     pubConfig.maxQSize = ph->getOtherNodeParam<int>(sensorName, "i_max_q_size");
     pubConfig.socket = sensorInfo.socket;

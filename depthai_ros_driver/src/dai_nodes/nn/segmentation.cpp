@@ -1,9 +1,11 @@
 #include "depthai_ros_driver/dai_nodes/nn/segmentation.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <depthai/common/CameraBoardSocket.hpp>
 #include <depthai/modelzoo/Zoo.hpp>
 #include <depthai/nn_archive/NNArchive.hpp>
+#include <depthai/nn_archive/v1/DataType.hpp>
 #include <filesystem>
 #include <stdexcept>
 
@@ -54,6 +56,16 @@ Segmentation::Segmentation(const std::string& daiNodeName,
             throw std::runtime_error("i_nn_archive path does not exist: " + nnArchivePath);
         }
         dai::NNArchive archive(nnArchivePath);
+        const auto& outputs = archive.getConfig<dai::nn_archive::v1::Config>().model.outputs;
+        if(outputs.size() != 2 || outputs[0].name.empty() || outputs[1].name.empty() || outputs[0].name == outputs[1].name) {
+            throw std::invalid_argument("Segmentation archive requires a class-ID mask and a class tensor");
+        }
+        for(const auto& output : outputs) {
+            if(output.dtype != dai::nn_archive::v1::DataType::INT32 || !output.shape || output.shape->size() < 2
+               || std::any_of(output.shape->begin(), output.shape->end(), [](int64_t size) { return size <= 0; })) {
+                throw std::invalid_argument("Segmentation archive requires static positive INT32 output shapes of rank >= 2");
+            }
+        }
         segNode = pipeline->create<dai::node::NeuralNetwork>()->build(camNode.getUnderlyingNode(), archive);
     } else {
         dai::NNModelDescription description;
@@ -104,30 +116,48 @@ cv::Mat xarray_to_mat(xt::xarray<int> xarr) {
 }
 void Segmentation::segmentationCB(const std::string& /* name */, const std::shared_ptr<dai::ADatatype>& data) {
     auto seg = std::dynamic_pointer_cast<dai::NNData>(data);
+    if(!seg) return;
     auto layers = seg->getAllLayerNames();
-    auto outputName = layers[0];
-    auto nnFrame = seg->getTensor<int32_t>(outputName, true);
-    if(!seg->transformation) {
-        RCLCPP_WARN(getROSNode()->get_logger(), "Segmentation output has no image transformation; skipping publication.");
+    if(layers.size() != 2) {
+        RCLCPP_ERROR(getLogger(), "Segmentation requires two output tensors; skipping frame");
         return;
     }
-    auto [width, height] = seg->transformation->getSize();
-    nnFrame.reshape({height, width});
-    cv::Mat nn_mat = cv::Mat(nnFrame.shape()[0], nnFrame.shape()[1], CV_32SC1, nnFrame.data());
-    auto classNum = seg->getTensor<int32_t>(layers[1], true).shape()[1];
-    cv::Mat cv_frame = decodeDeeplab(nn_mat, classNum);
-    auto currTime = getROSNode()->get_clock()->now();
-    cv_bridge::CvImage imgBridge;
-    sensor_msgs::msg::Image img_msg;
-    std_msgs::msg::Header header;
-    header.stamp = getROSNode()->get_clock()->now();
-    auto tfPrefix = getOpticalFrameName(getSocketName(static_cast<dai::CameraBoardSocket>(ph->getParam<int>("i_board_socket_id"))));
-    header.frame_id = tfPrefix;
-    auto nnInfo = depthai_bridge::ImageConverter::transformationToCameraInfo(*seg->transformation);
-    nnInfo.header = header;
-    imgBridge = cv_bridge::CvImage(header, sensor_msgs::image_encodings::BGR8, cv_frame);
-    imgBridge.toImageMsg(img_msg);
-    nnPub.publish(img_msg, nnInfo);
+    try {
+        auto outputName = layers[0];
+        auto nnFrame = seg->getTensor<int32_t>(outputName, true);
+        if(!seg->transformation) {
+            RCLCPP_WARN(getROSNode()->get_logger(), "Segmentation output has no image transformation; skipping publication.");
+            return;
+        }
+        auto [width, height] = seg->transformation->getSize();
+        if(width <= 0 || height <= 0 || nnFrame.size() != static_cast<size_t>(height) * width) {
+            RCLCPP_ERROR(getLogger(), "Segmentation mask size does not match image dimensions");
+            return;
+        }
+        nnFrame.reshape({height, width});
+        cv::Mat nn_mat = cv::Mat(nnFrame.shape()[0], nnFrame.shape()[1], CV_32SC1, nnFrame.data());
+        auto classes = seg->getTensor<int32_t>(layers[1], true);
+        if(classes.dimension() < 2 || classes.shape()[1] == 0) {
+            RCLCPP_ERROR(getLogger(), "Invalid segmentation class tensor");
+            return;
+        }
+        auto classNum = classes.shape()[1];
+        cv::Mat cv_frame = decodeDeeplab(nn_mat, classNum);
+        auto currTime = getROSNode()->get_clock()->now();
+        cv_bridge::CvImage imgBridge;
+        sensor_msgs::msg::Image img_msg;
+        std_msgs::msg::Header header;
+        header.stamp = getROSNode()->get_clock()->now();
+        auto tfPrefix = getOpticalFrameName(getSocketName(static_cast<dai::CameraBoardSocket>(ph->getParam<int>("i_board_socket_id"))));
+        header.frame_id = tfPrefix;
+        auto nnInfo = depthai_bridge::ImageConverter::transformationToCameraInfo(*seg->transformation);
+        nnInfo.header = header;
+        imgBridge = cv_bridge::CvImage(header, sensor_msgs::image_encodings::BGR8, cv_frame);
+        imgBridge.toImageMsg(img_msg);
+        nnPub.publish(img_msg, nnInfo);
+    } catch(const std::exception& error) {
+        RCLCPP_ERROR(getLogger(), "Invalid segmentation output: %s", error.what());
+    }
 }
 cv::Mat Segmentation::decodeDeeplab(cv::Mat mat, int classNum) {
     cv::Mat out = mat.mul(255 / classNum);

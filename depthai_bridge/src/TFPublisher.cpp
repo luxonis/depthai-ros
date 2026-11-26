@@ -308,12 +308,8 @@ std::vector<std::string> TFPublisher::prepareXacroArgs() {
 std::string TFPublisher::getURDF() {
     const auto share = ament_index_cpp::get_package_share_directory("depthai_descriptions");
     auto& policy = descriptionPolicy;
-    const auto arguments = detail::descriptionCommand(share,
-                                                      customURDFLocation,
-                                                      policy.at("custom_args").get<std::string>(),
-                                                      policy.at("detected_imu").get<std::string>(),
-                                                      prepareXacroArgs(),
-                                                      DEPTHAI_DESCRIPTION_PYTHON);
+    const auto arguments = detail::descriptionCommand(
+        share, customURDFLocation, policy.at("custom_args").get<std::string>(), policy.at("detected_imu").get<std::string>(), prepareXacroArgs());
     const auto result = nlohmann::json::parse(detail::runDescriptionCommand(arguments));
     const auto urdf = result.at("urdf").get<std::string>();
     if(urdf.empty()) throw std::runtime_error("Description resolver returned an empty URDF");
