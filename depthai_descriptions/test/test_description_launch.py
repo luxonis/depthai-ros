@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
 from launch import LaunchContext, LaunchDescription, LaunchService
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -31,6 +32,10 @@ class DescriptionLaunchTest(unittest.TestCase):
         path = ROOT / 'depthai_ros_driver/launch/driver.launch.py'
         if not path.is_file():
             self.skipTest('Driver launch source is unavailable')
+        try:
+            get_package_share_directory('depthai_ros_driver')
+        except PackageNotFoundError:
+            self.skipTest('Driver package installation is unavailable')
         prefixes = []
 
         def record_node(**kwargs):
