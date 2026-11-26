@@ -2,6 +2,19 @@
 Changelog for package depthai_bridge
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Require DepthAI 3.12.0 or newer.
+* Derive automatic CameraInfo from per-frame transformations, including crop, resize, distortion model and stereo projection scaling.
+* Add output-rotation geometry helpers for camera calibration, optical frames and static transforms.
+* Use a shared description resolver with configurable TF prefixes, board geometry, IMU selection and legacy frame aliases.
+* Fix the duplicate baseline unit conversion in DisparityConverter.
+* Correct MJPEG byte-stream decoding and RGB conversion, reject unsupported raw H264/H265 decoding, and validate image buffer sizes.
+* Use encoded-frame dimensions and 64-bit nanosecond arithmetic for FFmpeg packets.
+* Populate ROS odometry linear velocity in the child frame from SDK Odometry messages.
+* Propagate headers to nested IMU and magnetic-field messages and update point-cloud conversion for the current SDK API.
+* Install headers in a package-specific include directory and add converter, calibration, description and rotation regressions.
+
 3.4.0 (2026-08-18)
 ------------------
 * Fixes for ROS lyrical
@@ -28,7 +41,7 @@ Changelog for package depthai_bridge
 * Update release preparation defaults for DepthAI 3.6.1.
 
 2.5.3 (2022-08-21)
------------
+------------------
 * Updated release version
 * Merge remote-tracking branch 'origin/main' into ros-release
 * Timestamp update (`#129 <https://github.com/luxonis/depthai-ros/issues/129>`_)
