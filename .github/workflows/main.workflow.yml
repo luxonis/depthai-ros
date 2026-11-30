@@ -13,6 +13,7 @@ on:
       - iron
       - jazzy
       - kilted
+      - lyrical
     tags:
       - 'v*'
   pull_request:
@@ -26,6 +27,7 @@ on:
       - iron
       - jazzy
       - kilted
+      - lyrical
 
 jobs:
   lint:
@@ -133,6 +135,32 @@ jobs:
               BUILD_SEQUENTIAL=1
             push_build_args: |
               ROS_DISTRO=kilted
+              USE_RVIZ=1
+
+          - ros_distro: lyrical
+            runner: ubuntu-24.04
+            arch: amd64
+            tag_suffix: '-lyrical'
+            latest_tag: lyrical-latest
+            build_args: |
+              ROS_DISTRO=lyrical
+              USE_RVIZ=1
+              BUILD_SEQUENTIAL=1
+            push_build_args: |
+              ROS_DISTRO=lyrical
+              USE_RVIZ=1
+
+          - ros_distro: lyrical
+            runner: ubuntu-24.04-arm
+            arch: arm64
+            tag_suffix: '-lyrical-arm64'
+            latest_tag: lyrical-arm64-latest
+            build_args: |
+              ROS_DISTRO=lyrical
+              USE_RVIZ=1
+              BUILD_SEQUENTIAL=1
+            push_build_args: |
+              ROS_DISTRO=lyrical
               USE_RVIZ=1
 
     env:
