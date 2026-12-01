@@ -11,4 +11,3 @@ DepthAI 3.12.0 or newer is required, including when using an installed SDK inste
 
 ### Telemetry
 We collect some anonymized telemetry to understand how users use the library so we can improve it. This mainly includes which nodes are used most often, how long sessions last, and similar usage information. If you prefer, you can disable telemetry by setting the environment variable `DEPTHAI_TELEMETRY=0`.
-
