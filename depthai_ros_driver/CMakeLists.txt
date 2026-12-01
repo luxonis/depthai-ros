@@ -131,7 +131,7 @@ ament_export_libraries(${PROJECT_NAME})
 ament_export_dependencies(camera_info_manager cv_bridge depthai_bridge depthai
   diagnostic_updater std_srvs)
 
-install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY launch config doc DESTINATION share/${PROJECT_NAME})
 
 install(
   TARGETS ${PROJECT_NAME} ${SENSOR_LIB_NAME} ${NN_LIB_NAME} ${COMMON_LIB_NAME}

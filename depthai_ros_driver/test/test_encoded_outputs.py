@@ -14,10 +14,12 @@ from launch_ros.actions import ComposableNodeContainer
 from launch_ros.descriptions import ComposableNode
 import numpy as np
 import rclpy
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import QoSProfile
 from sensor_msgs.msg import CameraInfo, CompressedImage
 from ffmpeg_image_transport_msgs.msg import FFMPEGPacket
 
+# Encoded-payload checks require reliable fragment delivery.
+TEST_QOS = QoSProfile(depth=10)
 DEVICE = os.getenv('DEPTHAI_ROTATION_TEST_DEVICE', '')
 ANGLE = int(os.getenv('DEPTHAI_ROTATION_TEST_ANGLE', '90'))
 PROFILE = int(os.getenv('DEPTHAI_ENCODER_TEST_PROFILE', '4'))
@@ -72,7 +74,7 @@ class TestEncodedOutputs(unittest.TestCase):
                     ('info', '/camera_info', CameraInfo)):
                     key = role + '/' + kind
                     subscriptions.append(node.create_subscription(msg_type, topic + suffix,
-                        lambda msg, k=key: receive(k, msg), qos_profile_sensor_data))
+                        lambda msg, k=key: receive(k, msg), TEST_QOS))
             deadline = time.monotonic() + 55
             while time.monotonic() < deadline:
                 rclpy.spin_once(node, timeout_sec=.1)

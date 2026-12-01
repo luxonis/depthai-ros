@@ -10,10 +10,12 @@ import launch_testing.markers
 from launch_ros.actions import ComposableNodeContainer
 from launch_ros.descriptions import ComposableNode
 import rclpy
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import QoSProfile
 from sensor_msgs.msg import Image, CameraInfo
 from vision_msgs.msg import Detection3DArray
 
+# Check geometry and delivery without best-effort fragment loss.
+TEST_QOS = QoSProfile(depth=10)
 DEVICE = os.getenv('DEPTHAI_ROTATION_TEST_DEVICE', '')
 PLATFORM = os.getenv('DEPTHAI_PLATFORM', '')
 if DEVICE and PLATFORM not in ('rvc2', 'rvc4'):
@@ -79,11 +81,11 @@ class TestSizes(unittest.TestCase):
                 image_count += 1
 
         subscriptions = [node.create_subscription(t, TOPIC + suffix,
-            lambda m,k=suffix: receive(m,k), qos_profile_sensor_data)
+            lambda m,k=suffix: receive(m,k), TEST_QOS)
             for t,suffix in [(Image, '/image_raw'), (CameraInfo, '/camera_info')]]
         if MODE == 'spatial':
             subscriptions.append(node.create_subscription(Detection3DArray, '/oak/nn/spatial_detections',
-                receive_detections, qos_profile_sensor_data))
+                receive_detections, TEST_QOS))
         try:
             deadline = time.monotonic() + 60
             while (len(messages) < 2 or image_count < 5 or (MODE == 'spatial' and detection_count < 5)) and time.monotonic() < deadline:

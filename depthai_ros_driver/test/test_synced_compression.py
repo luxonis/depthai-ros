@@ -13,10 +13,12 @@ from launch_ros.actions import ComposableNodeContainer
 from launch_ros.descriptions import ComposableNode
 import numpy as np
 import rclpy
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import QoSProfile
 from sensor_msgs.msg import CameraInfo, CompressedImage, Image
 from ffmpeg_image_transport_msgs.msg import FFMPEGPacket
 
+# Compare transport payloads using the driver's reliable publisher QoS.
+TEST_QOS = QoSProfile(depth=10)
 DEVICE = os.getenv("DEPTHAI_ROTATION_TEST_DEVICE", "")
 PROFILE = int(os.getenv("DEPTHAI_LINK_TEST_PROFILE", "4"))
 ANGLE = int(os.getenv("DEPTHAI_ROTATION_TEST_ANGLE", "90"))
@@ -66,9 +68,9 @@ class TestSyncedCompression(unittest.TestCase):
         cls = Image if not COMPRESSED else CompressedImage if PROFILE == 4 else FFMPEGPacket
         subscriptions = [node.create_subscription(
             cls, "/oak/rgb/image_raw" + ("/compressed" if COMPRESSED else ""),
-            lambda msg: receive("image", msg), qos_profile_sensor_data),
+            lambda msg: receive("image", msg), TEST_QOS),
             node.create_subscription(CameraInfo, "/oak/rgb/camera_info",
-                                     lambda msg: receive("info", msg), qos_profile_sensor_data)]
+                                     lambda msg: receive("info", msg), TEST_QOS)]
         try:
             if not COMPRESSED and PROFILE != 4:
                 proc_output.assertWaitFor(

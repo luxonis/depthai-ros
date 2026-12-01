@@ -4,6 +4,7 @@ Changelog for package depthai_ros_driver
 
 Forthcoming
 -----------
+* Use reliable subscribers in image-integrity tests and document QoS selection for large image payloads.
 * Match RealSense infrared enable flags to their advertised topics and honor the host-alignment setting for native spatial inference.
 * Require DepthAI 3.12.0 or newer; rebuild downstream C++ consumers for the changed driver ABI.
 * Add driver.i_output_rotation_deg for clockwise 0, 90, 180 and 270 degree output rotation with matching CameraInfo and optical frames.
