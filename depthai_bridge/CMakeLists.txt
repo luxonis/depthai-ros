@@ -33,6 +33,7 @@ set(dependencies
     ament_index_cpp
     camera_info_manager
     cv_bridge
+    depthai
     depthai_ros_msgs
     image_transport
     rclcpp
