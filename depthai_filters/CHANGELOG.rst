@@ -4,6 +4,7 @@ Changelog for package depthai_filters
 
 Forthcoming
 -----------
+* Reject fractional negative and nonfinite feature coordinates before converting them to depth pixel indices.
 * Publish WLS depth as 16UC1 millimetres using an explicit disparity_scale parameter and OpenCV fixed-point disparity units.
 * Validate disparity scaling and invalid depth values, and account for rotated stereo projection baselines.
 * Enable the WLS launch example and correct its rectified image topic routing; expose the disparity scale as a launch argument.

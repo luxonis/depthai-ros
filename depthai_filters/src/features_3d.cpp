@@ -1,5 +1,6 @@
 #include "depthai_filters/features_3d.hpp"
 
+#include <cmath>
 #include <limits>
 
 #if __has_include("cv_bridge/cv_bridge.hpp")
@@ -60,7 +61,11 @@ void Features3D::overlayCB(const sensor_msgs::msg::Image::ConstSharedPtr& depth,
     double cx = info->k[2];
     double cy = info->k[5];
     for(const auto& feature : features->features) {
-        float depthVal = getDepthAt(feature.position.x, feature.position.y, depth);  // Define this function based on your depth image structure
+        // Check the floating-point coordinates before truncation: -0.25 must
+        // not become pixel zero, and NaN/infinity must never be cast to int.
+        const auto x = feature.position.x, y = feature.position.y;
+        const bool inside = std::isfinite(x) && std::isfinite(y) && x >= 0 && y >= 0 && x < depth->width && y < depth->height;
+        float depthVal = inside ? getDepthAt(static_cast<int>(x), static_cast<int>(y), depth) : std::numeric_limits<float>::quiet_NaN();
         *out_x = (feature.position.x - cx) * depthVal / fx;
         *out_y = (feature.position.y - cy) * depthVal / fy;
         *out_z = depthVal;

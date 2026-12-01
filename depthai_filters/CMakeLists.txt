@@ -51,6 +51,7 @@ if(BUILD_TESTING)
   find_package(launch_testing_ament_cmake REQUIRED)
   find_package(ament_cmake_ros REQUIRED)
   add_launch_test(test/test_wls_units.py RUNNER "${ament_cmake_ros_DIR}/run_test_isolated.py" TIMEOUT 90)
+  add_launch_test(test/test_features_3d.py RUNNER "${ament_cmake_ros_DIR}/run_test_isolated.py" TIMEOUT 60)
 endif()
 
 ament_package()
