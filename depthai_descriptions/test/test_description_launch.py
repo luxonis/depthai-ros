@@ -28,6 +28,22 @@ def load_launch(package, filename):
 
 
 class DescriptionLaunchTest(unittest.TestCase):
+    def test_realsense_infrared_flags_match_socket_topic_names(self):
+        module = load_launch('depthai_ros_driver', 'driver.launch.py')
+        for infra1, infra2 in ((False, False), (True, False), (False, True), (True, True)):
+            with self.subTest(infra1=infra1, infra2=infra2), tempfile.TemporaryDirectory() as logs, \
+                 patch.dict(os.environ, ROS_LOG_DIR=logs), \
+                 patch.object(module, 'get_package_share_directory', side_effect=lambda package: str(ROOT / package)), \
+                 patch.object(module, 'ComposableNode') as node, \
+                 patch.object(module, 'ComposableNodeContainer'), patch.object(module, 'IncludeLaunchDescription'):
+                context = self.context(module, rs_compat='true', enable_infra1=str(infra1).lower(),
+                                       enable_infra2=str(infra2).lower())
+                module.launch_setup(context)
+                driver = next(call.kwargs for call in node.call_args_list if call.kwargs.get('plugin') == 'depthai_ros_driver::Driver')
+                depth = next(p['depth'] for p in driver['parameters'] if isinstance(p, dict) and 'depth' in p)
+                self.assertEqual(depth['i_left_rect_publish_topic'], infra2)
+                self.assertEqual(depth['i_right_rect_publish_topic'], infra1)
+
     def test_multiple_driver_includes_keep_independent_default_prefixes(self):
         path = ROOT / 'depthai_ros_driver/launch/driver.launch.py'
         if not path.is_file():

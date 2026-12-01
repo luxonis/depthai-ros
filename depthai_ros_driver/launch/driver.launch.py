@@ -134,10 +134,10 @@ def launch_setup(context, *args, **kwargs):
                 "i_height": int(depth_profile[1]),
                 "i_fps": float(depth_profile[2]),
                 "i_left_rect_publish_topic": is_launch_config_true(
-                    context, "enable_infra1"
+                    context, "enable_infra2"
                 ),
                 "i_right_rect_publish_topic": is_launch_config_true(
-                    context, "enable_infra2"
+                    context, "enable_infra1"
                 ),
             },
             "infra1": {

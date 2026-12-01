@@ -64,6 +64,11 @@ class SpatialDetection : public BaseNode {
             else
                 spatialNode->build(camNode.getUnderlyingNode(), stereoNode.getUnderlyingNode(), description);
         }
+        // SDK build() creates a separate alignment node for native inference.
+        // Apply the same backend setting used by stereo and rotated inputs.
+        if(spatialNode->depthAlign) {
+            (*spatialNode->depthAlign)->setRunOnHost(ph->getOtherNodeParam<bool>(stereoNode.getName(), "i_run_align_on_host"));
+        }
         if(degrees) {
             rotatedInput = std::make_unique<nn_helpers::RotatedInput>(pipeline, camNode.getUnderlyingNode(), *spatialNode->neuralNetwork, degrees, true);
             // RVC2 performs stereo alignment internally. ImageAlign rejects a
