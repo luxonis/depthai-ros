@@ -22,6 +22,35 @@ class DescriptionResolverTest(unittest.TestCase):
         with patch('ament_index_python.packages.get_package_share_directory', return_value=str(DESCRIPTION)):
             return resolver.expand(dict(camera_model=model, pose_source='board', **mappings), detected_imu=detected, share=DESCRIPTION)
 
+    def test_rejects_nonfinite_mounting_poses_for_every_model(self):
+        models = set()
+        for filename in ('board_models.yaml', 'legacy_models.yaml', 'model_config.yaml'):
+            models.update(yaml.safe_load((DESCRIPTION / 'urdf/include' / filename).read_text())['models'])
+        for model in models:
+            for key in ('cam_pos_x', 'cam_pos_y', 'cam_pos_z', 'cam_roll', 'cam_pitch', 'cam_yaw'):
+                for value in ('nan', 'inf', '-inf', 'not-a-number'):
+                    with self.subTest(model=model, key=key, value=value), self.assertRaisesRegex(ValueError, key + ' must be a finite number'):
+                        self.expand(model, **{key: value})
+
+    def test_direct_xacro_rejects_nonfinite_mounting_poses(self):
+        for filename in ('base_descr.urdf.xacro', 'depthai_descr.urdf.xacro'):
+            for key in ('cam_pos_x', 'cam_pos_y', 'cam_pos_z', 'cam_roll', 'cam_pitch', 'cam_yaw'):
+                for value in ('nan', 'inf', '-inf'):
+                    with self.subTest(filename=filename, key=key, value=value), \
+                         patch('ament_index_python.packages.get_package_share_directory', return_value=str(DESCRIPTION)), \
+                         self.assertRaisesRegex(resolver.xacro.XacroException, 'Camera mounting pose must contain only finite numbers'):
+                        resolver.xacro.process_file(str(DESCRIPTION / 'urdf' / filename), mappings={key: value})
+
+    def test_custom_description_rejects_nonfinite_generated_origins(self):
+        with tempfile.TemporaryDirectory() as directory:
+            custom = Path(directory) / 'custom.xacro'
+            for key in ('xyz', 'rpy'):
+                for value in ('nan 0 0', '0 inf 0', '0 0 -inf', '0 0'):
+                    custom.write_text(f'<robot name="custom"><link name="base"/>'
+                                      f'<joint name="mount" type="fixed"><origin {key}="{value}"/></joint></robot>')
+                    with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, 'three finite numbers'):
+                        resolver.expand({}, custom, share=DESCRIPTION)
+
     def test_exact_models_aliases_and_no_mesh(self):
         for model in ('OAK-D-S2', 'OAK-D-LITE', 'OAK-D-PRO-W', 'OAK-D-PRO-POE'):
             with self.subTest(model=model):
