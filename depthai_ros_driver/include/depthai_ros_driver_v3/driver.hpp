@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -25,19 +26,23 @@ using Trigger = std_srvs::srv::Trigger;
 class Driver : public rclcpp::Node {
    public:
     explicit Driver(const rclcpp::NodeOptions& options);
-    ~Driver() {
-        stop();
-    };
+    ~Driver();
     /**
      * @brief Creates the pipeline and starts the device. Also sets up parameter callback and services.
      */
     void onConfigure();
 
    private:
+    // Driver-owned helpers borrow this handle. stop() joins their callbacks
+    // before destruction; retaining the owning shared_ptr would create cycles.
+    std::shared_ptr<rclcpp::Node> nodeHandle;
+    std::recursive_mutex lifecycleMutex;
+    std::string startError;
+
     /**
      * @brief      Print information about the device type.
      */
-    void getDeviceType();
+    bool getDeviceType();
     /**
      * @brief      Create the pipeline by using PipelineGenerator.
      */
@@ -45,7 +50,7 @@ class Driver : public rclcpp::Node {
     /**
      * @brief      Connect either to a first available device or to a device with a specific USB port, MXID or IP. Loops continuously until a device is found.
      */
-    void startDevice();
+    bool startDevice();
     /**
      * @brief      Sets up the queues and creates publishers for the nodes in the pipeline.
      */
@@ -79,7 +84,7 @@ class Driver : public rclcpp::Node {
     /*
      * Runs onConfigure();
      */
-    void start();
+    bool start();
     void restart();
     void diagCB(const diagnostic_msgs::msg::DiagnosticArray::SharedPtr msg);
 

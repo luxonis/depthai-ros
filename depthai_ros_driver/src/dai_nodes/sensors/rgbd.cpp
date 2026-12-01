@@ -21,6 +21,7 @@
 
 namespace depthai_ros_driver {
 namespace dai_nodes {
+
 RGBD::RGBD(const std::string& daiNodeName,
            std::shared_ptr<rclcpp::Node> node,
            std::shared_ptr<dai::Pipeline> pipeline,
@@ -116,7 +117,7 @@ void RGBD::createNode(std::shared_ptr<dai::Pipeline> pipeline, std::shared_ptr<d
     rgbdNode = pipeline->create<dai::node::RGBD>()->build();
     ph = std::make_unique<param_handlers::RGBDParamHandler>(getROSNode(), getName(), device->getDeviceName(), rsCompatibilityMode());
     ph->declareParams(rgbdNode, camera.getSocketID());
-    const int degrees = getROSNode()->get_parameter("driver.i_output_rotation_deg").as_int();
+    const int degrees = getROSNode()->get_parameter_or<int>("driver.i_output_rotation_deg", 0);
     if(degrees) {
         const int width = ph->getOtherNodeParam<int>(camera.getName(), "i_width");
         const int height = ph->getOtherNodeParam<int>(camera.getName(), "i_height");
@@ -149,7 +150,7 @@ void RGBD::setInOut(std::shared_ptr<dai::Pipeline> /* pipeline */) {}
 void RGBD::setupQueues(std::shared_ptr<dai::Device> /* device */) {
     using ParamNames = param_handlers::ParamNames;
     pclQ = rgbdNode->pcl.createOutputQueue(ph->getParam<int>(ParamNames::MAX_Q_SIZE), false);
-    auto tfPrefix = depthai_bridge::OutputRotation(getROSNode()->get_parameter("driver.i_output_rotation_deg").as_int())
+    auto tfPrefix = depthai_bridge::OutputRotation(getROSNode()->get_parameter_or<int>("driver.i_output_rotation_deg", 0))
                         .frame(getOpticalFrameName(getSocketName(ph->getSocketID())));
     rclcpp::PublisherOptions options;
     options.qos_overriding_options = rclcpp::QosOverridingOptions();

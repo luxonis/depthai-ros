@@ -57,7 +57,7 @@ std::string BaseNode::getOpticalFrameName(const std::string& frameName) {
 }
 
 std::string BaseNode::getFramePrefix() {
-    auto tfPrefix = getROSNode()->get_parameter("driver.i_tf_prefix").as_string();
+    auto tfPrefix = getROSNode()->get_parameter_or<std::string>("driver.i_tf_prefix", "");
     return depthai_bridge::resolveFramePrefix(tfPrefix, getROSNode()->get_name());
 }
 dai::Node::Input& BaseNode::getInput(int /*linkType = 0*/) {

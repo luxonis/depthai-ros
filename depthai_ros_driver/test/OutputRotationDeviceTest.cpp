@@ -17,31 +17,33 @@
 #include "depthai/pipeline/node/host/RGBD.hpp"
 #include "depthai_ros_driver_v3/dai_nodes/nn/rotated_input.hpp"
 #include "depthai_ros_driver_v3/dai_nodes/sensors/output_rotation.hpp"
+#include "depthai_ros_driver_v3/dai_nodes/sensors/sensor_rotation.hpp"
+#include "depthai_ros_driver_v3/dai_nodes/sensors/sensor_wrapper.hpp"
+#include "depthai_ros_driver_v3/dai_nodes/sensors/stereo.hpp"
 
-// Device close/reboot is asynchronous on USB. Retry only the transient stream
-// open error, never a running pipeline or a failed geometry assertion.
-class OutputRotationDevice : public ::testing::Test {
-   protected:
-    std::shared_ptr<dai::Device> openDevice(const char* deviceId) {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
-        while(true) {
-            try {
-                return std::make_shared<dai::Device>(dai::DeviceInfo(deviceId));
-            } catch(const std::runtime_error& error) {
-                if(std::string(error.what()).find("Couldn't open stream") == std::string::npos || std::chrono::steady_clock::now() >= deadline) throw;
-                std::cerr << "Waiting for device to reopen: " << error.what() << std::endl;
-                std::this_thread::sleep_for(std::chrono::seconds(1));
-            }
+namespace {
+std::shared_ptr<dai::Device> openTestDevice(const char* deviceId) {
+    // Each case boots its own pipeline. Give the previous USB session time to
+    // disconnect before opening another XLink stream on the same device.
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while(true) {
+        try {
+            return std::make_shared<dai::Device>(dai::DeviceInfo(deviceId));
+        } catch(const std::runtime_error& error) {
+            if(std::string(error.what()).find("Couldn't open stream") == std::string::npos || std::chrono::steady_clock::now() >= deadline) throw;
+            std::cerr << "Waiting for device to reopen: " << error.what() << std::endl;
+            std::this_thread::sleep_for(std::chrono::seconds(1));
         }
     }
-};
+}
+}  // namespace
 
-TEST_F(OutputRotationDevice, PreservesDepthAndOutputGeometry) {
+TEST(OutputRotationDevice, PreservesDepthAndOutputGeometry) {
     const auto* deviceId = std::getenv("DEPTHAI_ROTATION_TEST_DEVICE");
     if(!deviceId) GTEST_SKIP() << "Set DEPTHAI_ROTATION_TEST_DEVICE to run the hardware rotation test";
     for(auto type : {dai::ImgFrame::Type::GRAY8, dai::ImgFrame::Type::RAW16, dai::ImgFrame::Type::BGR888i}) {
-        std::this_thread::sleep_for(std::chrono::seconds(3));
-        auto device = openDevice(deviceId);
+        auto device = openTestDevice(deviceId);
         auto pipeline = std::make_shared<dai::Pipeline>(device);
         // A pass-through manip gives the test a device output to rotate.
         auto source = pipeline->create<dai::node::ImageManip>();
@@ -114,13 +116,12 @@ TEST_F(OutputRotationDevice, PreservesDepthAndOutputGeometry) {
 
 // Compare the actual NN input with its passthrough: rotating only publication
 // would leave the model consuming the native orientation and fail these checks.
-TEST_F(OutputRotationDevice, RotatesBeforeInference) {
+TEST(OutputRotationDevice, RotatesBeforeInference) {
     const auto* deviceId = std::getenv("DEPTHAI_ROTATION_TEST_DEVICE");
     const auto* model = std::getenv("DEPTHAI_ROTATION_TEST_MODEL");
     if(!deviceId || !model) GTEST_SKIP() << "Set DEPTHAI_ROTATION_TEST_DEVICE and DEPTHAI_ROTATION_TEST_MODEL";
     for(int degrees : {90, 180, 270}) {
-        std::this_thread::sleep_for(std::chrono::seconds(3));
-        auto device = openDevice(deviceId);
+        auto device = openTestDevice(deviceId);
         auto pipeline = std::make_shared<dai::Pipeline>(device);
         auto camera = pipeline->create<dai::node::Camera>()->build(dai::CameraBoardSocket::CAM_A);
         auto network = pipeline->create<dai::node::DetectionNetwork>();
@@ -151,10 +152,10 @@ TEST_F(OutputRotationDevice, RotatesBeforeInference) {
     }
 }
 
-TEST_F(OutputRotationDevice, NativeNodesProduceRotatedGeometry) {
+TEST(OutputRotationDevice, NativeNodesProduceRotatedGeometry) {
     const auto* deviceId = std::getenv("DEPTHAI_ROTATION_TEST_DEVICE");
     if(!deviceId) GTEST_SKIP() << "Set DEPTHAI_ROTATION_TEST_DEVICE";
-    auto device = openDevice(deviceId);
+    auto device = openTestDevice(deviceId);
     auto pipeline = std::make_shared<dai::Pipeline>(device);
     auto depthSource = pipeline->create<dai::node::ImageManip>();
     auto colorSource = pipeline->create<dai::node::ImageManip>();
@@ -254,12 +255,12 @@ TEST_F(OutputRotationDevice, NativeNodesProduceRotatedGeometry) {
 
 // Live feature counts depend on the scene. A textured input verifies that every
 // orientation produces features in the rotated pixel coordinate system.
-TEST_F(OutputRotationDevice, TracksRotatedImages) {
+TEST(OutputRotationDevice, TracksRotatedImages) {
     const auto* deviceId = std::getenv("DEPTHAI_ROTATION_TEST_DEVICE");
     if(!deviceId) GTEST_SKIP() << "Set DEPTHAI_ROTATION_TEST_DEVICE";
     for(int degrees : {90, 180, 270}) {
         SCOPED_TRACE(degrees);
-        auto device = openDevice(deviceId);
+        auto device = openTestDevice(deviceId);
         auto pipeline = std::make_shared<dai::Pipeline>(device);
         depthai_ros_driver::dai_nodes::sensor_helpers::OutputRotation rotation(pipeline, degrees);
         rotation.configure(640, 384);
@@ -295,5 +296,55 @@ TEST_F(OutputRotationDevice, TracksRotatedImages) {
         EXPECT_GT(maxFeatures, 20);
         pipeline->stop();
         pipeline->wait();
+    }
+}
+
+TEST(SensorRotation, ComposesHalfTurnWithBoardOrientation) {
+    using Orientation = dai::CameraImageOrientation;
+    using depthai_ros_driver::dai_nodes::sensor_helpers::halfTurnOrientation;
+    EXPECT_EQ(halfTurnOrientation(Orientation::NORMAL), Orientation::ROTATE_180_DEG);
+    EXPECT_EQ(halfTurnOrientation(Orientation::ROTATE_180_DEG), Orientation::NORMAL);
+    EXPECT_EQ(halfTurnOrientation(Orientation::HORIZONTAL_MIRROR), Orientation::VERTICAL_FLIP);
+    EXPECT_EQ(halfTurnOrientation(Orientation::VERTICAL_FLIP), Orientation::HORIZONTAL_MIRROR);
+    EXPECT_FALSE(halfTurnOrientation(Orientation::AUTO));
+}
+
+TEST(OutputRotationDevice, StereoInputsKeepNativeOrientation) {
+    const auto* deviceId = std::getenv("DEPTHAI_ROTATION_TEST_DEVICE");
+    if(!deviceId) GTEST_SKIP() << "Select a device for native stereo graph validation";
+    rclcpp::init(0, nullptr);
+    struct Shutdown {
+        ~Shutdown() {
+            rclcpp::shutdown();
+        }
+    } shutdown;
+    auto device = openTestDevice(deviceId);
+    for(int angle : {0, 180}) {
+        SCOPED_TRACE(angle);
+        auto node =
+            std::make_shared<rclcpp::Node>("native_stereo_test",
+                                           rclcpp::NodeOptions().parameter_overrides({rclcpp::Parameter("left.i_native_sensor_orientation", "NORMAL"),
+                                                                                      rclcpp::Parameter("right.i_native_sensor_orientation", "NORMAL")}));
+        node->declare_parameter("driver.i_output_rotation_deg", angle);
+        node->declare_parameter("driver.i_tf_prefix", "");
+        auto pipeline = std::make_shared<dai::Pipeline>(device);
+        depthai_ros_driver::dai_nodes::Stereo stereo("stereo", node, pipeline, device, false);
+        auto left = stereo.getLeftSensor()->getUnderlyingNode();
+        auto right = stereo.getRightSensor()->getUnderlyingNode();
+        EXPECT_EQ(left->getImageOrientation(), dai::CameraImageOrientation::AUTO);
+        EXPECT_EQ(right->getImageOrientation(), dai::CameraImageOrientation::AUTO);
+        int nativeInputs = 0;
+        for(const auto& connection : pipeline->getConnections()) {
+            if(connection.inputId != stereo.getUnderlyingNode()->id) continue;
+            if(connection.inputName == "left") {
+                EXPECT_EQ(connection.outputId, left->id);
+                ++nativeInputs;
+            }
+            if(connection.inputName == "right") {
+                EXPECT_EQ(connection.outputId, right->id);
+                ++nativeInputs;
+            }
+        }
+        EXPECT_EQ(nativeInputs, 2);
     }
 }

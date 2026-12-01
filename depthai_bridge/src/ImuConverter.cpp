@@ -23,7 +23,7 @@ ImuConverter::ImuConverter(const std::string& frameName,
       enable_magn(enable_magn),
       sequenceNum(0) {
     if(syncMode != ImuSyncMethod::COPY) {
-        DEPTHAI_ROS_WARN_STREAM_ONCE("depthai_bridge", "For RVC4 devices we currently support COPY method");
+        DEPTHAI_ROS_WARN_STREAM_ONCE("depthai_bridge_v3", "For RVC4 devices we currently support COPY method");
     }
 }
 

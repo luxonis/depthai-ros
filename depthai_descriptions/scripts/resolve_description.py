@@ -5,6 +5,7 @@ import argparse
 import contextlib
 import io
 import json
+import math
 from pathlib import Path
 import shlex
 import sys
@@ -49,6 +50,14 @@ def resolve_imu(sensor, detected, variants, required):
 
 def expand(mappings, description=None, detected_imu='', share=None):
     mappings = dict(mappings)
+    for key in ('cam_pos_x', 'cam_pos_y', 'cam_pos_z', 'cam_roll', 'cam_pitch', 'cam_yaw'):
+        if key in mappings:
+            try:
+                value = float(mappings[key])
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f'{key} must be a finite number') from exc
+            if not math.isfinite(value):
+                raise ValueError(f'{key} must be a finite number')
     model = mappings.get('camera_model', 'OAK-D')
     poses = {}
     warnings = []
@@ -120,6 +129,12 @@ def expand(mappings, description=None, detected_imu='', share=None):
         root = ElementTree.fromstring(xml)
         if root.tag != 'robot' or root.find('link') is None:
             raise ValueError('Xacro output must contain a robot with at least one link')
+        for origin in root.iter('origin'):
+            for key in ('xyz', 'rpy'):
+                if key in origin.attrib:
+                    values = list(map(float, origin.attrib[key].split()))
+                    if len(values) != 3 or not all(math.isfinite(value) for value in values):
+                        raise ValueError(f'URDF origin {key} must contain three finite numbers')
     except Exception as exc:
         raise ValueError(f'Failed to expand {description}: {exc}\n{diagnostics.getvalue()}') from exc
     return {'model': model, 'imu_sensor': mappings.get('imu_sensor', ''),

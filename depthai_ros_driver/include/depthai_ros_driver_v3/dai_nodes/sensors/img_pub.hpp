@@ -19,6 +19,8 @@ class Pipeline;
 class MessageQueue;
 namespace node {
 class VideoEncoder;
+class ImageManip;
+class Script;
 class XLinkOut;
 }  // namespace node
 }  // namespace dai
@@ -64,6 +66,7 @@ class ImagePublisher {
      *
      * Creates XLinkOut if synced and VideoEncoder if lowBandwidth is enabled. linkFunc is stored and returned when link is called.
      */
+    /// Set inputIsNV12 only when the source explicitly requests NV12 frames.
     ImagePublisher(std::shared_ptr<rclcpp::Node> node,
                    std::shared_ptr<dai::Pipeline> pipeline,
                    const std::string& qName,
@@ -71,7 +74,9 @@ class ImagePublisher {
                    bool synced = false,
                    bool ipcEnabled = false,
                    const utils::VideoEncoderConfig& encoderConfig = {},
-                   std::shared_ptr<OutputRotation> inputRotation = nullptr);
+                   std::shared_ptr<OutputRotation> inputRotation = nullptr,
+                   bool sensorRotated = false,
+                   bool inputIsNV12 = false);
 
     ~ImagePublisher();
     /**
@@ -86,8 +91,12 @@ class ImagePublisher {
     void closeQueue();
     bool isSynced();
     std::shared_ptr<dai::MessageQueue> getQueue();
+    /// Link unencoded images, preserving the 3.4.0 contract even with low bandwidth enabled.
     void link(dai::Node::Input& in);
+    /// Explicit spelling of link(), for consumers that process image pixels.
     void linkImage(dai::Node::Input& in);
+    /// Link encoded packets when an encoder is configured, otherwise unencoded images.
+    void linkEncoded(dai::Node::Input& in);
     std::string getQueueName();
     void publish(const std::shared_ptr<dai::ADatatype>& data);
     void publish(std::shared_ptr<Image> img);
@@ -97,10 +106,13 @@ class ImagePublisher {
 
    private:
     std::shared_ptr<rclcpp::Node> node;
+    std::shared_ptr<dai::node::ImageManip> encoderInput;
+    std::shared_ptr<dai::node::Script> disparityInput;
     std::shared_ptr<OutputRotation> rotation;
     std::mutex rotatedInfoMutex;
     std::optional<std::pair<sensor_msgs::msg::CameraInfo, sensor_msgs::msg::CameraInfo>> rotatedInfo;
     bool inputRotated;
+    bool sensorRotated;
     utils::VideoEncoderConfig encConfig;
     utils::ImgPublisherConfig pubConfig;
     utils::ImgConverterConfig convConfig;

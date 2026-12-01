@@ -203,7 +203,7 @@ inline std::string getSocketName(dai::CameraBoardSocket socketNum, const std::st
             }
         }
     } catch(std::out_of_range) {
-        DEPTHAI_ROS_ERROR_STREAM("depthai_bridge", "Couldn't find socket name for device: " << deviceName << ". Socket ID: " << static_cast<int>(socketNum));
+        DEPTHAI_ROS_ERROR_STREAM("depthai_bridge_v3", "Couldn't find socket name for device: " << deviceName << ". Socket ID: " << static_cast<int>(socketNum));
         throw std::runtime_error("Socket name not found");
     }
     return name;

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.8)
 project(
   depthai_filters_v3
-  VERSION 3.3.0
+  VERSION 3.5.0
   LANGUAGES CXX C)
 
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -46,5 +46,12 @@ install(
   RUNTIME DESTINATION bin)
 install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
 ament_export_include_directories(include/${PROJECT_NAME})
+
+if(BUILD_TESTING)
+  find_package(launch_testing_ament_cmake REQUIRED)
+  find_package(ament_cmake_ros REQUIRED)
+  add_launch_test(test/test_wls_units.py RUNNER "${ament_cmake_ros_DIR}/run_test_isolated.py" TIMEOUT 90)
+  add_launch_test(test/test_features_3d.py RUNNER "${ament_cmake_ros_DIR}/run_test_isolated.py" TIMEOUT 60)
+endif()
 
 ament_package()

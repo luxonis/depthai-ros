@@ -164,6 +164,68 @@ TEST_F(ImageConverterTest, SetFFMPEGEncodingTest) {
     EXPECT_EQ(converter.getFFMPEGEncoding(), "h264");
 }
 
+TEST_F(ImageConverterTest, RejectsUnsupportedVideoAndCorruptJpegDecoding) {
+    ImageConverter converter("test_frame", true, false);
+    converter.convertFromBitstream(dai::ImgFrame::Type::NV12);
+    auto frame = std::make_shared<dai::EncodedFrame>();
+    frame->setTimestamp(std::chrono::steady_clock::now());
+    frame->setData(std::vector<uint8_t>{0, 1, 2, 3});
+    for(auto profile : {dai::EncodedFrame::Profile::AVC, dai::EncodedFrame::Profile::HEVC}) {
+        frame->setProfile(profile);
+        EXPECT_THROW(converter.toRosMsgRawPtr(frame), std::invalid_argument);
+    }
+    frame->setProfile(dai::EncodedFrame::Profile::JPEG);
+    EXPECT_THROW(converter.toRosMsgRawPtr(frame), std::runtime_error);
+}
+
+TEST_F(ImageConverterTest, DecodesJpegByteStreamsIndependentlyOfSourcePixelType) {
+    cv::Mat pixels(48, 64, CV_8UC3, cv::Scalar(16, 64, 128));
+    std::vector<uint8_t> jpeg;
+    ASSERT_TRUE(cv::imencode(".jpg", pixels, jpeg, {cv::IMWRITE_JPEG_QUALITY, 100}));
+    auto frame = std::make_shared<dai::EncodedFrame>();
+    frame->setTimestamp(std::chrono::steady_clock::now());
+    frame->setProfile(dai::EncodedFrame::Profile::JPEG);
+    frame->setData(jpeg);
+    for(auto type :
+        {dai::ImgFrame::Type::BGR888i, dai::ImgFrame::Type::RGB888i, dai::ImgFrame::Type::NV12, dai::ImgFrame::Type::GRAY8, dai::ImgFrame::Type::RAW8}) {
+        SCOPED_TRACE(static_cast<int>(type));
+        ImageConverter converter("test_frame", true, false);
+        converter.convertFromBitstream(type);
+        auto image = converter.toRosMsgRawPtr(frame);
+        EXPECT_EQ(image.width, 64u);
+        EXPECT_EQ(image.height, 48u);
+        const bool gray = type == dai::ImgFrame::Type::GRAY8 || type == dai::ImgFrame::Type::RAW8;
+        EXPECT_EQ(image.encoding, gray ? "mono8" : type == dai::ImgFrame::Type::RGB888i ? "rgb8" : "bgr8");
+        EXPECT_EQ(image.step, 64u * (gray ? 1 : 3));
+        ASSERT_EQ(image.data.size(), image.step * image.height);
+        EXPECT_NEAR(image.data[0], gray ? 78 : type == dai::ImgFrame::Type::RGB888i ? 128 : 16, 2);
+        if(!gray) {
+            EXPECT_NEAR(image.data[1], 64, 2);
+            EXPECT_NEAR(image.data[2], type == dai::ImgFrame::Type::RGB888i ? 16 : 128, 2);
+        }
+    }
+}
+
+TEST_F(ImageConverterTest, DecodesMjpegDisparityToMetricDepth) {
+    cv::Mat disparity(48, 64, CV_8UC1, cv::Scalar(16));
+    std::vector<uint8_t> jpeg;
+    ASSERT_TRUE(cv::imencode(".jpg", disparity, jpeg, {cv::IMWRITE_JPEG_QUALITY, 100}));
+    auto frame = std::make_shared<dai::EncodedFrame>();
+    frame->setTimestamp(std::chrono::steady_clock::now());
+    frame->setProfile(dai::EncodedFrame::Profile::JPEG);
+    frame->setData(jpeg);
+    ImageConverter converter("test_frame", true, false);
+    converter.convertFromBitstream(dai::ImgFrame::Type::RAW8);
+    converter.convertDispToDepth(7.5);  // centimeters; expected 75mm * 400px / 16px
+    sensor_msgs::msg::CameraInfo info;
+    info.p[0] = 400;
+    auto image = converter.toRosMsgRawPtr(frame, info);
+    EXPECT_EQ(image.encoding, "16UC1");
+    EXPECT_EQ(image.step, 128u);
+    ASSERT_EQ(image.data.size(), 64u * 48u * 2u);
+    EXPECT_EQ(unsigned(image.data[0]) | (unsigned(image.data[1]) << 8), 1875u);
+}
+
 TEST_F(ImageConverterTest, ToRosMsgRawPtrTest) {
     ImageConverter converter("test_frame", true, false);
     std::shared_ptr<dai::ImgFrame> inData = std::make_shared<dai::ImgFrame>();
@@ -217,6 +279,28 @@ TEST_F(ImageConverterTest, ToRosFFMPEGPacketTest) {
     converter.toRosFFMPEGPacket(inData, outImageMsgs);
     EXPECT_EQ(outImageMsgs.front().width, 320u);
     EXPECT_EQ(outImageMsgs.front().height, 240u);
+}
+
+TEST_F(ImageConverterTest, VideoPacketTimestampsPreserveNanosecondsAndRemainMonotonic) {
+    ImageConverter converter("test_frame", true, false);
+    auto frame = std::make_shared<dai::EncodedFrame>();
+    frame->setWidth(640);
+    frame->setHeight(384);
+    const auto start = std::chrono::steady_clock::now();
+    uint64_t previous = 0;
+    // Cross multiple 32-bit nanosecond wraps without waiting in real time.
+    for(int seconds = 0; seconds <= 9; ++seconds) {
+        SCOPED_TRACE(seconds);
+        frame->setTimestamp(start + std::chrono::seconds(seconds));
+        std::deque<FFMPEGMsgs::FFMPEGPacket> packets;
+        converter.toRosFFMPEGPacket(frame, packets);
+        ASSERT_EQ(packets.size(), 1u);
+        const auto& packet = packets.front();
+        const uint64_t expected = uint64_t(packet.header.stamp.sec) * 1000000000ULL + packet.header.stamp.nanosec;
+        EXPECT_EQ(packet.pts, expected);
+        if(seconds) EXPECT_EQ(packet.pts - previous, 1000000000ULL);
+        previous = packet.pts;
+    }
 }
 
 TEST_F(ImageConverterTest, ToRosMsgTest) {
@@ -315,7 +399,7 @@ TEST_F(ImageConverterTest, CalibrationToCameraInfoTest) {
 }
 
 TEST_F(ImageConverterTest, FisheyeCalibrationUsesFourCoefficients) {
-    std::ifstream f(ament_index_cpp::get_package_share_directory("depthai_bridge") + "/resources/cal.json");
+    std::ifstream f(ament_index_cpp::get_package_share_directory("depthai_bridge_v3") + "/resources/cal.json");
     auto calibration = dai::CalibrationHandler::fromJson(nlohmann::json::parse(f));
     const auto socket = dai::CameraBoardSocket::CAM_B;
     calibration.setCameraType(socket, dai::CameraModel::Fisheye);
@@ -334,7 +418,7 @@ TEST_F(ImageConverterTest, FisheyeCalibrationUsesFourCoefficients) {
 }
 
 TEST_F(ImageConverterTest, RejectsIncompletePerspectiveCalibration) {
-    std::ifstream f(ament_index_cpp::get_package_share_directory("depthai_bridge") + "/resources/cal.json");
+    std::ifstream f(ament_index_cpp::get_package_share_directory("depthai_bridge_v3") + "/resources/cal.json");
     auto data = nlohmann::json::parse(f);
     const auto socket = dai::CameraBoardSocket::CAM_A;
     for(auto& camera : data["cameraData"]) {

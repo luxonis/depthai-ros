@@ -9,6 +9,12 @@
                                            cam_pos_x cam_pos_y cam_pos_z 
                                            cam_roll cam_pitch cam_yaw has_imu r:=0.8 g:=0.8 b:=0.8 a:=0.8 simulation:=false imu_sensor:='' imu_frame:='auto' pose_source:='legacy' mesh_model:=''">
 
+        <xacro:unless value="${isfinite(float(cam_pos_x)) and isfinite(float(cam_pos_y)) and isfinite(float(cam_pos_z))
+                              and isfinite(float(cam_roll)) and isfinite(float(cam_pitch)) and isfinite(float(cam_yaw))}">
+            <xacro:property name="invalid_mounting_pose" lazy_eval="false"
+                value="${xacro.fatal('Camera mounting pose must contain only finite numbers')}" />
+        </xacro:unless>
+
 		<xacro:depthai_model_config camera_model="${camera_model}" imu_sensor="${imu_sensor}" imu_frame="${imu_frame}" pose_source="${pose_source}" mesh_model="${mesh_model}" />
 
         <!-- Warn here once per device, including direct Xacro/macro users. -->

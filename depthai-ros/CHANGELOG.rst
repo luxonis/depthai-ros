@@ -2,6 +2,14 @@
 Changelog for package depthai-ros
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Reject malformed or oversized Docker release tags before publishing images.
+* Align CMake project versions and package manifests at 3.5.0.
+* Require DepthAI 3.12.0 or newer through the bridge and driver dependencies.
+* Add a pinned depthai-core submodule and support Docker builds with either bundled or installed SDK sources.
+* Document the bridge and driver C++ ABI changes; rebuild downstream C++ packages against the updated headers and libraries.
+
 3.3.0 (2026-06-10)
 ------------------
 * Require DepthAI 3.7.1 packages.
@@ -53,14 +61,14 @@ Changelog for package depthai-ros
 * Updated BridgePublisher to also publish transforms
 * SLAM and VIO support
 * Added slam and odometry publishing examples
-* Added VIO and VSLAM nodes to depthai_ros_driver
+* Added VIO and VSLAM nodes to depthai_ros_driver_v3
 * Removed i_enable_default_output from camera parameters
 * Stereo node has a separate FPS parameter
-* Disabled default NN in depthai_ros_driver
-* Publishing of full resolution available for camera sensors in depthai_ros_driver
-* Fixed issues in Stereo linking in depthai_ros_driver
+* Disabled default NN in depthai_ros_driver_v3
+* Publishing of full resolution available for camera sensors in depthai_ros_driver_v3
+* Fixed issues in Stereo linking in depthai_ros_driver_v3
 * Added more Rviz configs
-* Fixed Spatial BB example in depthai_filters
+* Fixed Spatial BB example in depthai_filters_v3
 
 3.0.5 (2025-09-02)
 ------------------
@@ -229,8 +237,8 @@ Changelog for package depthai-ros
 
 2.7.0 (2023-03-28)
 ------------------
-* Added depthai_descriptions package
-* Added depthai_filters package
+* Added depthai_descriptions_v3 package
+* Added depthai_filters_v3 package
 * XLinkIn option for image subscription
 * Additional debugging options
 * Bugfixes
@@ -257,7 +265,7 @@ Changelog for package depthai-ros
 
 2.6.0 (2023-01-11)
 ------------------
-* Added depthai_ros_driver package
+* Added depthai_ros_driver_v3 package
 
 2.5.3 (2022-08-21)
 ------------------

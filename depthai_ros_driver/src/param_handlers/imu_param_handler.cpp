@@ -83,7 +83,15 @@ void ImuParamHandler::declareParams(std::shared_ptr<dai::node::IMU> imu, const s
         if(rotationAvailable) {
             const std::string rotationModeName = utils::getUpperCaseStr(declareAndLogParam<std::string>("i_rot_mode", "ROTATION_VECTOR"));
             const dai::IMUSensor rotationMode = utils::getValFromMap(rotationModeName, rotationVectorTypeMap);
-            const int rotationFreq = declareAndLogParam<int>("i_rot_freq", 400);
+            // RVC4 fusion supports at most 200 Hz. Asking for 400 Hz can stall
+            // the whole IMU output, even though the device reports clamping it.
+            const int maxRotationFreq = platform == dai::Platform::RVC4 ? 200 : 400;
+            int rotationFreq = declareAndLogParam<int>("i_rot_freq", maxRotationFreq);
+            if(platform == dai::Platform::RVC4 && rotationFreq > maxRotationFreq) {
+                RCLCPP_WARN(getROSNode()->get_logger(), "Clamping RVC4 IMU rotation rate from %d to %d Hz", rotationFreq, maxRotationFreq);
+                rotationFreq = maxRotationFreq;
+                declareAndLogParam<int>("i_rot_freq", rotationFreq, true);
+            }
 
             imu->enableIMUSensor(rotationMode, rotationFreq);
         } else {

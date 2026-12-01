@@ -1,0 +1,8 @@
+#pragma once
+
+namespace depthai_bridge {
+namespace detail {
+// Keep description generation on the interpreter selected for the ROS build.
+inline constexpr char descriptionPython[] = "@Python3_EXECUTABLE@";
+}  // namespace detail
+}  // namespace depthai_bridge

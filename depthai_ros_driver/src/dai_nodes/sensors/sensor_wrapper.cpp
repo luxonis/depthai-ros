@@ -3,6 +3,7 @@
 #include "depthai/device/Device.hpp"
 #include "depthai/pipeline/Pipeline.hpp"
 #include "depthai/pipeline/node/Camera.hpp"
+#include "depthai/pipeline/node/ImageManip.hpp"
 #include "depthai_bridge/ImageConverter.hpp"
 #include "depthai_ros_driver_v3/dai_nodes/nn/nn_wrapper.hpp"
 #include "depthai_ros_driver_v3/dai_nodes/sensors/camera.hpp"
@@ -21,7 +22,8 @@ SensorWrapper::SensorWrapper(const std::string& daiNodeName,
                              const std::string& deviceName,
                              bool rsCompat,
                              dai::CameraBoardSocket socket,
-                             bool publish)
+                             bool publish,
+                             bool useSensorOrientation)
     : BaseNode(daiNodeName, node, pipeline, deviceName, rsCompat) {
     RCLCPP_DEBUG(node->get_logger(), "Creating node %s base", daiNodeName.c_str());
     ph = std::make_unique<param_handlers::SensorParamHandler>(node, daiNodeName, deviceName, rsCompat, socket);
@@ -45,23 +47,39 @@ SensorWrapper::SensorWrapper(const std::string& daiNodeName,
         if(ph->getParam<bool>("i_disable_node")) {
             RCLCPP_WARN(getROSNode()->get_logger(), "For node to be disabled, %s.i_simulate_from_topic must be set to true.", getName().c_str());
         }
-        sensorNode = std::make_unique<Camera>(daiNodeName, node, pipeline, deviceName, rsCompat, socket, publish);
+        sensorNode = std::make_unique<Camera>(daiNodeName,
+                                              node,
+                                              pipeline,
+                                              deviceName,
+                                              rsCompat,
+                                              socket,
+                                              publish,
+                                              useSensorOrientation && !ph->getParam<bool>("i_enable_feature_tracker") && !ph->getParam<bool>("i_enable_nn"));
     }
     if(ph->getParam<bool>("i_enable_feature_tracker")) {
         featureTrackerNode = std::make_unique<FeatureTracker>(daiNodeName + std::string("_feature_tracker"), node, pipeline, deviceName, rsCompat);
-        const int degrees = node->get_parameter("driver.i_output_rotation_deg").as_int();
+        const int degrees = node->get_parameter_or<int>("driver.i_output_rotation_deg", 0);
         if(!degrees && pipeline->getDefaultDevice()->getPlatform() == dai::Platform::RVC2 && sensorNode->getDefaultOut()) {
             sensorNode->link(featureTrackerNode->getInput());
         } else {
-            // FeatureTracker requires grayscale on RVC4. Request it directly from the
-            // camera, independently of image publication and its color/encoder format.
+            // RVC4's camera resizer can underallocate a direct GRAY8 output.
+            // Request NV12 and convert on-device before tracking instead.
             const int width = ph->getParam<int>("i_width"), height = ph->getParam<int>("i_height");
+            const bool rvc4 = pipeline->getDefaultDevice()->getPlatform() == dai::Platform::RVC4;
             auto* output =
                 sensorNode->getUnderlyingNode()->requestOutput(std::make_pair(width, height),
-                                                               dai::ImgFrame::Type::GRAY8,
+                                                               rvc4 ? dai::ImgFrame::Type::NV12 : dai::ImgFrame::Type::GRAY8,
                                                                utils::getValFromMap(ph->getParam<std::string>("i_resize_mode"), sensor_helpers::resizeModeMap),
                                                                ph->getParam<float>("i_fps"),
                                                                ph->getParam<bool>("i_undistorted"));
+            if(rvc4) {
+                auto grayscale = pipeline->create<dai::node::ImageManip>();
+                grayscale->setRunOnHost(false);
+                grayscale->setMaxOutputFrameSize(width * height);
+                grayscale->initialConfig->setFrameType(dai::ImgFrame::Type::GRAY8);
+                output->link(grayscale->inputImage);
+                output = &grayscale->out;
+            }
             if(degrees) {
                 sensor_helpers::OutputRotation rotation(pipeline, *output, degrees);
                 rotation.configure(width, height);
