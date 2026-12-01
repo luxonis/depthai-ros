@@ -78,6 +78,10 @@ jobs:
             depthai_ros_driver
             depthai_ros
 
+      - name: Test Docker release tags
+        if: matrix.linter == 'lint_cmake'
+        run: python3 .ci/test_release_tags.py
+
       - name: Run ${{ matrix.linter }}
         if: matrix.linter != 'clang_format'
         uses: ros-tooling/action-ros2-lint@0.1.3
@@ -195,6 +199,11 @@ jobs:
           case "${{ matrix.ros_distro }}" in
             jazzy|humble) version="${version%-old}-old" ;;
           esac
+          image_tag="${version}${{ matrix.tag_suffix }}"
+          if [[ ! "$image_tag" =~ ^[0-9][a-zA-Z0-9_.-]{0,127}$ ]]; then
+            echo "::error::Release tag must contain a numeric version that produces a valid Docker tag (at most 128 characters)."
+            exit 1
+          fi
           echo "short_ref=$version" >> "$GITHUB_OUTPUT"
 
       - name: Build
