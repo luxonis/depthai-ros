@@ -4,17 +4,13 @@ Changelog for package depthai_bridge
 
 Forthcoming
 -----------
-* Export the public DepthAI SDK dependency for standalone CMake consumers.
-* Require DepthAI 3.12.0 or newer.
-* Derive automatic CameraInfo from per-frame transformations, including crop, resize, distortion model and stereo projection scaling.
-* Add output-rotation geometry helpers for camera calibration, optical frames and static transforms.
-* Use a shared description resolver with configurable TF prefixes, board geometry, IMU selection and legacy frame aliases.
-* Fix the duplicate baseline unit conversion in DisparityConverter.
-* Correct MJPEG byte-stream decoding and RGB conversion, reject unsupported raw H264/H265 decoding, and validate image buffer sizes.
-* Use encoded-frame dimensions and 64-bit nanosecond arithmetic for FFmpeg packets.
-* Populate ROS odometry linear velocity in the child frame from SDK Odometry messages.
-* Propagate headers to nested IMU and magnetic-field messages and update point-cloud conversion for the current SDK API.
-* Install headers in a package-specific include directory and add converter, calibration, description and rotation regressions.
+* Require DepthAI 3.12.0 or newer, export the SDK dependency to CMake consumers, and install headers under a package-specific include directory.
+* Derive automatic CameraInfo from per-frame crop, resize and distortion data; publish rectified calibration separately.
+* Add rotation helpers for calibration and optical frames, and shared model/IMU resolution with configurable TF prefixes and legacy aliases.
+* Fix disparity baseline units and use the default three-bit subpixel scale (1/8 pixel).
+* Fix MJPEG decoding and RGB conversion, validate image buffers, and reject unsupported raw H264/H265 decoding.
+* Correct FFmpeg packet dimensions and preserve 64-bit nanosecond timestamps.
+* Publish SDK Odometry linear velocity in the child frame and propagate headers to nested IMU and magnetic-field messages.
 
 3.4.0 (2026-08-18)
 ------------------

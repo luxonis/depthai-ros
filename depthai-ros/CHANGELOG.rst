@@ -4,11 +4,10 @@ Changelog for package depthai-ros
 
 Forthcoming
 -----------
-* Reject malformed or oversized Docker release tags before publishing images.
-* Align CMake project versions and package manifests at 3.5.0.
-* Require DepthAI 3.12.0 or newer through the bridge and driver dependencies.
-* Add a pinned depthai-core submodule and support Docker builds with either bundled or installed SDK sources.
-* Document the bridge and driver C++ ABI changes; rebuild downstream C++ packages against the updated headers and libraries.
+* Require DepthAI 3.12.0 or newer; align package versions at 3.5.0.
+* Bridge and driver C++ ABI changes require rebuilding downstream C++ packages.
+* Add a pinned depthai-core submodule and Docker support for bundled or installed SDK sources.
+* Add ROS Lyrical Docker builds and validate release tags before publishing.
 
 3.3.0 (2026-06-10)
 ------------------

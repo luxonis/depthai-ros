@@ -4,9 +4,7 @@ Changelog for package depthai_ros_msgs
 
 Forthcoming
 -----------
-* Use vision_msgs/Pose2D in HandLandmark landmarks and NormalizedImageCrop request corners for compatibility with newer ROS distributions.
-* The Pose2D substitutions change interface types; rebuild generated interfaces and update affected consumers.
-* Remove obsolete commented-out image-marker interface generation entries.
+* Replace geometry_msgs/Pose2D with vision_msgs/Pose2D in HandLandmark landmarks and NormalizedImageCrop request corners. Update affected consumers for the new field layout and rebuild generated interfaces.
 
 3.4.0 (2026-08-18)
 ------------------
