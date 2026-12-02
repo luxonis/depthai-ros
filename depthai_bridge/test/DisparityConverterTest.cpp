@@ -64,4 +64,16 @@ TEST(DisparityConverterTest, ToRosMsgPtrTest) {
     EXPECT_EQ(outDispImagePtr->image.data.size(), 4);
 }
 
+TEST(DisparityConverterTest, ThreeBitSubpixelResolution) {
+    DisparityConverter converter("testFrame", 1.0f);
+    auto inData = std::make_shared<dai::ImgFrame>();
+    inData->setType(dai::ImgFrame::Type::RAW16);
+    inData->setHeight(1);
+    inData->setWidth(1);
+    inData->setData({8, 0});
+
+    auto message = converter.toRosMsgPtr(inData);
+    EXPECT_FLOAT_EQ(message->delta_d, 0.125f);
+}
+
 }  // namespace depthai_bridge
