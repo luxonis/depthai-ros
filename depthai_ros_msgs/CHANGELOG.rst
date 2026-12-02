@@ -2,8 +2,8 @@
 Changelog for package depthai_ros_msgs_v3
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.5.0 (2026-12-02)
+------------------
 * Remove obsolete commented-out image-marker interface generation entries.
 
 3.4.0 (2026-08-18)

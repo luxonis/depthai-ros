@@ -2,8 +2,8 @@
 Changelog for package depthai_bridge_v3
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.5.0 (2026-12-02)
+------------------
 * Export the public DepthAI SDK dependency for standalone CMake consumers.
 * Require DepthAI 3.12.0 or newer.
 * Derive automatic CameraInfo from per-frame transformations, including crop, resize, distortion model and stereo projection scaling.

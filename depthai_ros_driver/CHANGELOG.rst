@@ -2,8 +2,8 @@
 Changelog for package depthai_ros_driver_v3
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.5.0 (2026-12-02)
+------------------
 * Use reliable subscribers in image-integrity tests and document QoS selection for large image payloads.
 * Match RealSense infrared enable flags to their advertised topics and honor the host-alignment setting for native spatial inference.
 * Require DepthAI 3.12.0 or newer; rebuild downstream C++ consumers for the changed driver ABI.

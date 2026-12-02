@@ -2,8 +2,8 @@
 Changelog for package depthai-ros
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.5.0 (2026-12-02)
+------------------
 * Reject malformed or oversized Docker release tags before publishing images.
 * Align CMake project versions and package manifests at 3.5.0.
 * Require DepthAI 3.12.0 or newer through the bridge and driver dependencies.

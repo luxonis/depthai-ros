@@ -2,8 +2,8 @@
 Changelog for package depthai_descriptions_v3
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.5.0 (2026-12-02)
+------------------
 * Reject nonfinite camera mounting poses and generated URDF origins, including direct Xacro use.
 * Add a board-derived camera and IMU model catalog with scripts to generate and compare URDF geometry.
 * Separate physical sensor geometry from visual mesh aliases and offsets, including OAK-4 model mappings.
