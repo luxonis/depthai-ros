@@ -23,7 +23,12 @@ RUN cd $WS/ && apt-get update \
    esac \
    && rosdep install --from-paths src --ignore-src -y
 
-RUN cd $WS/ && . /opt/ros/${ROS_DISTRO}/setup.sh && ./src/build.sh -s $BUILD_SEQUENTIAL -r 1 -m 1 -t $BUILD_TESTS
+RUN cd $WS/ && . /opt/ros/${ROS_DISTRO}/setup.sh \
+   && { ./src/build.sh -s $BUILD_SEQUENTIAL -r 1 -m 1 -t $BUILD_TESTS || { \
+      build_status=$?; \
+      find build -name vcpkg-manifest-install.log -type f -print -exec cat {} \; ; \
+      exit "$build_status"; \
+   }; }
 RUN if [ "$USE_RVIZ" = "1" ] ; then echo "RVIZ ENABLED" && sudo apt install -y ros-${ROS_DISTRO}-rviz2 ros-${ROS_DISTRO}-rviz-imu-plugin ; else echo "RVIZ NOT ENABLED"; fi
 RUN echo "if [ -f ${WS}/install/setup.bash ]; then source ${WS}/install/setup.bash; fi" >> $HOME/.bashrc
 ENTRYPOINT [ "/ws/src/entrypoint.sh" ]
