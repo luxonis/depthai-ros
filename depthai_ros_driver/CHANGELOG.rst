@@ -2,8 +2,8 @@
 Changelog for package depthai_ros_driver
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.5.0 (2026-12-02)
+------------------
 * Require DepthAI 3.12.0 or newer; rebuild downstream C++ consumers for ABI and package-specific header installation changes.
 * Add driver.i_output_rotation_deg for clockwise 0/90/180/270-degree output rotation, with matching CameraInfo, optical frames and NN/tracking/RGB-D inputs.
 * Preserve native stereo inputs and optimize eligible RVC2 half turns; add i_native_sensor_orientation and i_enable_default_output controls. RVC2 rotation can reduce throughput and resample pixels.

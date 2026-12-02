@@ -2,8 +2,8 @@
 Changelog for package depthai_bridge
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.5.0 (2026-12-02)
+------------------
 * Require DepthAI 3.12.0 or newer, export the SDK dependency to CMake consumers, and install headers under a package-specific include directory.
 * Derive automatic CameraInfo from per-frame crop, resize and distortion data; publish rectified calibration separately.
 * Add rotation helpers for calibration and optical frames, and shared model/IMU resolution with configurable TF prefixes and legacy aliases.

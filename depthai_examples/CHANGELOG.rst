@@ -2,8 +2,8 @@
 Changelog for package depthai_examples
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.5.0 (2026-12-02)
+------------------
 * Consume SDK Odometry messages in the odometry and SLAM examples so linear velocity reaches ROS conversion.
 * Support both cv_bridge header layouts across ROS distributions.
 
