@@ -366,6 +366,10 @@ void ImagePublisher::publish(std::shared_ptr<Image> img, rclcpp::Time timestamp)
 
 void ImagePublisher::publish(const std::shared_ptr<dai::ADatatype>& data) {
     if(rclcpp::ok()) {
+        // Nothing consumes the image: skip the decode/publish entirely.
+        if(pubConfig.lazyPub && !pubConfig.publishCompressed && imgPubIT.getNumSubscribers() == 0) {
+            return;
+        }
         try {
             auto img = convertData(data);
             publish(img);
