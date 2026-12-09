@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(depthai_ros_driver_v3 VERSION 3.3.0)
+project(depthai_ros_driver VERSION 3.5.0)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_BUILD_SHARED_LIBS ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -20,10 +20,10 @@ endif()
 # find dependencies
 find_package(ament_cmake_auto REQUIRED)
 find_package(backward_ros REQUIRED)
+find_package(depthai 3.12.0 CONFIG REQUIRED)
 ament_auto_find_build_dependencies()
 
-# Both bridge versions use depthai_bridge/ headers; keep the v3 overlay first.
-include_directories(include ${depthai_bridge_v3_INCLUDE_DIRS})
+include_directories(include)
 
 set(COMMON_LIB_NAME ${PROJECT_NAME}_common)
 add_library(
@@ -53,8 +53,8 @@ target_link_libraries(
   camera_info_manager::camera_info_manager
   ${sensor_msgs_TARGETS}
   cv_bridge::cv_bridge
-  depthai_bridge_v3::depthai_bridge_v3
-  depthai_v3::core
+  depthai_bridge::depthai_bridge
+  depthai::core
   image_transport::image_transport
   rclcpp::rclcpp
   diagnostic_updater::diagnostic_updater
@@ -85,12 +85,12 @@ target_link_libraries(
   ${sensor_msgs_TARGETS}
   image_transport::image_transport
   camera_info_manager::camera_info_manager
-  depthai_v3::core
-  depthai_bridge_v3::depthai_bridge_v3
+  depthai::core
+  depthai_bridge::depthai_bridge
   rclcpp::rclcpp
   diagnostic_updater::diagnostic_updater
   ${geometry_msgs_TARGETS}
-  ${depthai_ros_msgs_v3_TARGETS}
+  ${depthai_ros_msgs_TARGETS}
   ${nav_msgs_TARGETS}
   ${std_msgs_TARGETS}
   ${std_srvs_TARGETS}
@@ -104,7 +104,7 @@ add_library(
 
 target_link_libraries(
   ${NN_LIB_NAME}
-  PUBLIC ${COMMON_LIB_NAME} depthai_v3::core depthai_bridge_v3::depthai_bridge_v3
+  PUBLIC ${COMMON_LIB_NAME} depthai::core depthai_bridge::depthai_bridge
   rclcpp::rclcpp ${vision_msgs_TARGETS})
 
 add_library(
@@ -118,17 +118,17 @@ target_link_libraries(
   ${NN_LIB_NAME}
   ${COMMON_LIB_NAME}
   rclcpp::rclcpp
-  depthai_v3::core
+  depthai::core
   ${rclcpp_components_TARGETS}
   ${std_srvs_TARGETS}
   ${pluginlib_TARGETS})
 rclcpp_components_register_node(${PROJECT_NAME} PLUGIN
-  "depthai_ros_driver::Driver" EXECUTABLE driver)
+  "${PROJECT_NAME}::Driver" EXECUTABLE driver)
 pluginlib_export_plugin_description_file(${PROJECT_NAME} plugins.xml)
 
 ament_export_targets(${PROJECT_NAME}Targets HAS_LIBRARY_TARGET)
 ament_export_libraries(${PROJECT_NAME})
-ament_export_dependencies(camera_info_manager cv_bridge depthai_bridge_v3 depthai_v3
+ament_export_dependencies(camera_info_manager cv_bridge depthai_bridge depthai
   diagnostic_updater std_srvs)
 
 install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
@@ -150,8 +150,12 @@ ament_export_include_directories(include/${PROJECT_NAME})
 install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
 if(BUILD_TESTING AND TEST_DEPTHAI_ROS_DRIVER)
   find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(image_publisher_link_test test/ImagePublisherLinkTest.cpp)
+  target_link_libraries(image_publisher_link_test ${COMMON_LIB_NAME})
   ament_add_gtest(output_rotation_device_test test/OutputRotationDeviceTest.cpp TIMEOUT 180)
-  target_link_libraries(output_rotation_device_test ${SENSOR_LIB_NAME})
+  target_link_libraries(output_rotation_device_test ${PROJECT_NAME})
+  ament_add_gtest(driver_lifecycle_test test/DriverLifecycleTest.cpp TIMEOUT 60)
+  target_link_libraries(driver_lifecycle_test ${PROJECT_NAME})
   # Integration tests
   find_package(ament_cmake_ros REQUIRED)
   find_package(launch_testing_ament_cmake REQUIRED)
@@ -160,6 +164,12 @@ if(BUILD_TESTING AND TEST_DEPTHAI_ROS_DRIVER)
       add_launch_test("${path}" RUNNER "${RUNNER}" ${ARGN})
   endfunction()
   add_ros_isolated_launch_test(test/test_mounting.py)
+  add_ros_isolated_launch_test(test/test_component_unload.py TIMEOUT 120)
+  add_ros_isolated_launch_test(test/test_imu_defaults.py)
+  add_ros_isolated_launch_test(test/test_encoded_outputs.py TIMEOUT 120)
+  add_ros_isolated_launch_test(test/test_feature_camera.py TIMEOUT 180)
+  add_ros_isolated_launch_test(test/test_synced_compression.py)
+  add_ros_isolated_launch_test(test/test_sensor_orientation.py)
   add_ros_isolated_launch_test(test/test_output_sizes.py)
   add_ros_isolated_launch_test(test/test_driver.py)
   add_ros_isolated_launch_test(test/test_rgbd_pcl.py)

@@ -24,12 +24,12 @@ from rcl_interfaces.msg import (
 import time
 from ament_index_python.packages import get_package_share_directory
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from depthai_ros_driver_v3.test_helper import TestHelper
+from depthai_ros_driver.test_helper import TestHelper
 
 
 @pytest.mark.rostest
 def generate_test_description():
-    depthai_prefix = get_package_share_directory("depthai_ros_driver_v3")
+    depthai_prefix = get_package_share_directory("depthai_ros_driver")
     params_file = os.path.join(depthai_prefix, "config", "driver.yaml")
     rviz_config = os.path.join(depthai_prefix, "config", "rviz", "rgbd.rviz")
 
@@ -116,7 +116,8 @@ class TestDriverLaunch(unittest.TestCase):
         )
 
     def test_published_imu_messages(self, proc_output):
-        self.testHelper.testIncomingMessages(Imu, "/oak/imu/data_raw")
+        # RVC4 fusion initialization can exceed the five-second image timeout.
+        self.assertTrue(self.testHelper.testIncomingMessages(Imu, "/oak/imu/data", timeout=30))
 
     def test_stop_start_camera(self, proc_output):
         self.assertTrue(self.testHelper.testTriggerService("/oak/stop_driver"))
@@ -137,8 +138,20 @@ class TestDriverLaunch(unittest.TestCase):
             finally:
                 self.node.destroy_client(client)
 
+        # A stopped driver stages parameter changes without touching closed SDK
+        # objects. The staged value must survive reconfiguration on start.
+        client = self.node.create_client(SetParameters, "/oak/set_parameters")
+        future = client.call_async(SetParameters.Request(parameters=[Parameter(
+            name="rgb.r_iso", value=ParameterValue(type=ParameterType.PARAMETER_INTEGER, integer_value=400))]))
+        rclpy.spin_until_future_complete(self.node, future, timeout_sec=5)
+        self.assertTrue(future.done())
+        self.assertTrue(future.result().results[0].successful)
+        self.node.destroy_client(client)
+
         self.assertTrue(self.testHelper.testTriggerService("/oak/start_driver", timeout=15))
         proc_output.assertWaitFor("Driver ready!", timeout=10.0, stream="stderr")
+        self.assertEqual(self.testHelper.getParameter("rgb.r_iso").integer_value, 400)
+        self.assertTrue(self.testHelper.testIncomingMessages(Image, "/oak/rgb/image_raw", min_messages=5, timeout=15))
 
     def test_save_calibration(self, proc_output):
         self.assertTrue(self.testHelper.testTriggerService("/oak/save_calibration"))
@@ -172,7 +185,7 @@ class TestDriverLaunch(unittest.TestCase):
                 name="rgb.i_calibration_file",
                 value=ParameterValue(
                     type=4,
-                    string_value="package://depthai_ros_driver_v3/config/calibration/rgb.yaml",
+                    string_value="package://depthai_ros_driver/config/calibration/rgb.yaml",
                 ),
             )
         ]
@@ -180,7 +193,7 @@ class TestDriverLaunch(unittest.TestCase):
         value = self.testHelper.getParameter("rgb.i_calibration_file")
         self.assertEqual(
             value.string_value,
-            "package://depthai_ros_driver_v3/config/calibration/rgb.yaml",
+            "package://depthai_ros_driver/config/calibration/rgb.yaml",
         )
 
         def cb(msg):

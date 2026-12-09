@@ -1,29 +1,51 @@
-#include "depthai_ros_driver_v3/dai_nodes/sensors/camera.hpp"
+#include "depthai_ros_driver/dai_nodes/sensors/camera.hpp"
 
 #include "depthai/device/Device.hpp"
 #include "depthai/pipeline/InputQueue.hpp"
 #include "depthai/pipeline/Pipeline.hpp"
 #include "depthai/pipeline/node/Camera.hpp"
-#include "depthai_ros_driver_v3/dai_nodes/sensors/img_pub.hpp"
-#include "depthai_ros_driver_v3/dai_nodes/sensors/sensor_helpers.hpp"
-#include "depthai_ros_driver_v3/param_handlers/sensor_param_handler.hpp"
+#include "depthai_ros_driver/dai_nodes/sensors/img_pub.hpp"
+#include "depthai_ros_driver/dai_nodes/sensors/sensor_helpers.hpp"
+#include "depthai_ros_driver/dai_nodes/sensors/sensor_rotation.hpp"
+#include "depthai_ros_driver/param_handlers/sensor_param_handler.hpp"
 #include "rclcpp/node.hpp"
 
 namespace depthai_ros_driver {
 namespace dai_nodes {
+
 Camera::Camera(const std::string& daiNodeName,
                std::shared_ptr<rclcpp::Node> node,
                std::shared_ptr<dai::Pipeline> pipeline,
                const std::string& deviceName,
                bool rsCompat,
-               dai::CameraBoardSocket socket = dai::CameraBoardSocket::CAM_A,
-               bool publish = true)
+               dai::CameraBoardSocket socket,
+               bool publish,
+               bool useSensorOrientation)
     : BaseNode(daiNodeName, node, pipeline, deviceName, rsCompat) {
     RCLCPP_DEBUG(getLogger(), "Creating node %s", daiNodeName.c_str());
     setNames();
     camNode = pipeline->create<dai::node::Camera>()->build(socket);
     ph = std::make_unique<param_handlers::SensorParamHandler>(node, daiNodeName, deviceName, rsCompat, socket);
     ph->declareParams(camNode, publish);
+    if(useSensorOrientation && pipeline->getDefaultDevice()->getPlatform() == dai::Platform::RVC2
+       && node->get_parameter_or<int>("driver.i_output_rotation_deg", 0) == 180) {
+        for(const auto& feature : pipeline->getDefaultDevice()->getConnectedCameraFeatures()) {
+            if(feature.socket != socket) continue;
+            const auto override = ph->getParam<std::string>("i_native_sensor_orientation");
+            const auto native = override == "AUTO" ? feature.orientation : utils::getValFromMap(override, sensor_helpers::cameraImageOrientationMap);
+            const auto orientation = sensor_helpers::halfTurnOrientation(native);
+            if(orientation) {
+                camNode->setImageOrientation(*orientation);
+                sensorRotated = true;
+                RCLCPP_INFO(getLogger(), "Using sensor readout for %s 180-degree output rotation", daiNodeName.c_str());
+            } else {
+                RCLCPP_WARN(
+                    getLogger(),
+                    "Unknown native readout orientation for %s; set i_native_sensor_orientation to enable sensor rotation; retaining downstream rotation",
+                    daiNodeName.c_str());
+            }
+        }
+    }
     setInOut(pipeline);
     RCLCPP_DEBUG(getLogger(), "Node %s created", daiNodeName.c_str());
 }
@@ -43,13 +65,13 @@ void Camera::setInOut(std::shared_ptr<dai::Pipeline> pipeline) {
     auto height = ph->getParam<int>(ParamNames::HEIGHT);
     auto fps = ph->getParam<float>(ParamNames::FPS);
     dai::ImgFrame::Type type = dai::ImgFrame::Type::NV12;
-    if(camNode->getDevice()->getPlatform() == dai::Platform::RVC2 && getROSNode()->get_parameter("driver.i_output_rotation_deg").as_int()) {
+    if(camNode->getDevice()->getPlatform() == dai::Platform::RVC2 && getROSNode()->get_parameter_or<int>("driver.i_output_rotation_deg", 0)) {
         camNode->setIspNumFramesPool(8);
         camNode->setOutputsNumFramesPool(8);
     }
     if(ph->getParam<bool>(ParamNames::PUBLISH_TOPIC)) {
         if(ph->getParam<bool>("i_publish_full_resolution")) {
-            if(getROSNode()->get_parameter("driver.i_output_rotation_deg").as_int() != 0)
+            if(getROSNode()->get_parameter_or<int>("driver.i_output_rotation_deg", 0) != 0)
                 throw std::invalid_argument("Output rotation requires explicit i_width/i_height; disable i_publish_full_resolution");
             defaultOut = camNode->requestFullResolutionOutput(type, fps, ph->getParam<bool>("i_use_max_resolution_possible"));
         } else {
@@ -67,7 +89,16 @@ void Camera::setInOut(std::shared_ptr<dai::Pipeline> pipeline) {
         encConfig.quality = ph->getParam<int>(ParamNames::LOW_BANDWIDTH_QUALITY);
         encConfig.enabled = lowBandwidth;
 
-        rgbPub = setupOutput(pipeline, ispQName, defaultOut, ph->getParam<bool>(ParamNames::SYNCED), encConfig);
+        rgbPub = std::make_shared<sensor_helpers::ImagePublisher>(getROSNode(),
+                                                                  pipeline,
+                                                                  ispQName,
+                                                                  defaultOut,
+                                                                  ph->getParam<bool>(ParamNames::SYNCED),
+                                                                  ipcEnabled(),
+                                                                  encConfig,
+                                                                  nullptr,
+                                                                  sensorRotated,
+                                                                  type == dai::ImgFrame::Type::NV12);
     }
 }
 
@@ -81,6 +112,7 @@ void Camera::setupQueues(std::shared_ptr<dai::Device> device) {
         convConfig.getBaseDeviceTimestamp = ph->getParam<bool>(ParamNames::GET_BASE_DEVICE_TIMESTAMP);
         convConfig.updateROSBaseTimeOnRosMsg = ph->getParam<bool>(ParamNames::UPDATE_ROS_BASE_TIME_ON_ROS_MSG);
         convConfig.lowBandwidth = ph->getParam<bool>(ParamNames::LOW_BANDWIDTH);
+        convConfig.ffmpegEncoder = ph->getParam<std::string>(ParamNames::LOW_BANDWIDTH_FFMPEG_ENCODER);
         convConfig.addExposureOffset = ph->getParam<bool>(ParamNames::ADD_EXPOSURE_OFFSET);
         convConfig.expOffset = static_cast<dai::CameraExposureOffset>(ph->getParam<int>(ParamNames::EXPOSURE_OFFSET));
         convConfig.reverseSocketOrder = ph->getParam<bool>(ParamNames::REVERSE_STEREO_SOCKET_ORDER);

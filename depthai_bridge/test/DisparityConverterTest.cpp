@@ -32,7 +32,7 @@ TEST(DisparityConverterTest, ToRosMsgTest) {
     EXPECT_EQ(outDispImageMsg.f, 1.0f);
     EXPECT_EQ(outDispImageMsg.min_disparity, 0.1f);
     EXPECT_EQ(outDispImageMsg.max_disparity, 10.0f);
-    EXPECT_EQ(outDispImageMsg.t, 0.01f);
+    EXPECT_EQ(outDispImageMsg.t, 1.0f);  // baseline of 100 cm = 1 m
     EXPECT_EQ(outDispImageMsg.image.encoding, sensor_msgs::image_encodings::TYPE_32FC1);
     EXPECT_EQ(outDispImageMsg.image.height, 2);
     EXPECT_EQ(outDispImageMsg.image.width, 2);
@@ -55,13 +55,25 @@ TEST(DisparityConverterTest, ToRosMsgPtrTest) {
     EXPECT_EQ(outDispImagePtr->f, 1.0f);
     EXPECT_EQ(outDispImagePtr->min_disparity, 0.1f);
     EXPECT_EQ(outDispImagePtr->max_disparity, 10.0f);
-    EXPECT_EQ(outDispImagePtr->t, 0.01f);
+    EXPECT_EQ(outDispImagePtr->t, 1.0f);  // baseline of 100 cm = 1 m
     EXPECT_EQ(outDispImagePtr->image.encoding, sensor_msgs::image_encodings::TYPE_32FC1);
     EXPECT_EQ(outDispImagePtr->image.height, 2);
     EXPECT_EQ(outDispImagePtr->image.width, 2);
     EXPECT_EQ(outDispImagePtr->image.step, 8);
     EXPECT_EQ(outDispImagePtr->image.is_bigendian, true);
     EXPECT_EQ(outDispImagePtr->image.data.size(), 4);
+}
+
+TEST(DisparityConverterTest, ThreeBitSubpixelResolution) {
+    DisparityConverter converter("testFrame", 1.0f);
+    auto inData = std::make_shared<dai::ImgFrame>();
+    inData->setType(dai::ImgFrame::Type::RAW16);
+    inData->setHeight(1);
+    inData->setWidth(1);
+    inData->setData({8, 0});
+
+    auto message = converter.toRosMsgPtr(inData);
+    EXPECT_FLOAT_EQ(message->delta_d, 0.125f);
 }
 
 }  // namespace depthai_bridge

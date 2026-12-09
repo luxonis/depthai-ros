@@ -13,7 +13,7 @@ from launch_ros.descriptions import ComposableNode
 
 
 def launch_setup(context, *args, **kwargs):
-    bringup_dir = get_package_share_directory("depthai_descriptions_v3")
+    bringup_dir = get_package_share_directory("depthai_descriptions")
     namespace = LaunchConfiguration("namespace")
     use_composition = LaunchConfiguration("use_composition")
     mappings = {name: LaunchConfiguration(name).perform(context) for name in (
@@ -34,7 +34,7 @@ def launch_setup(context, *args, **kwargs):
         raise RuntimeError(f"Unable to generate robot description: {result.stderr}")
     if result.stderr.strip():
         from launch.logging import get_logger
-        get_logger("depthai_descriptions_v3").warning(result.stderr.strip())
+        get_logger("depthai_descriptions").warning(result.stderr.strip())
     robot_description = {"robot_description": ParameterValue(result.stdout, value_type=str)}
     return [
         Node(

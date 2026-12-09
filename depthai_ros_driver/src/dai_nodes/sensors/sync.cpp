@@ -1,11 +1,11 @@
-#include "depthai_ros_driver_v3/dai_nodes/sensors/sync.hpp"
+#include "depthai_ros_driver/dai_nodes/sensors/sync.hpp"
 
 #include "depthai/pipeline/Pipeline.hpp"
 #include "depthai/pipeline/datatype/MessageGroup.hpp"
 #include "depthai/pipeline/node/Sync.hpp"
-#include "depthai_ros_driver_v3/dai_nodes/sensors/img_pub.hpp"
-#include "depthai_ros_driver_v3/dai_nodes/sensors/sensor_helpers.hpp"
-#include "depthai_ros_driver_v3/param_handlers/sync_param_handler.hpp"
+#include "depthai_ros_driver/dai_nodes/sensors/img_pub.hpp"
+#include "depthai_ros_driver/dai_nodes/sensors/sensor_helpers.hpp"
+#include "depthai_ros_driver/param_handlers/sync_param_handler.hpp"
 
 namespace depthai_ros_driver {
 namespace dai_nodes {
@@ -38,12 +38,17 @@ void Sync::setupQueues(std::shared_ptr<dai::Device> /* device */) {
                 // find publisher by message namespace
                 for(auto& pub : publishers) {
                     if(pub->getQueueName() == msg.first) {
-                        auto data = pub->convertData(msg.second);
-                        if(firstMsg) {
-                            timestamp = data->info->header.stamp;
-                            firstMsg = false;
+                        try {
+                            auto data = pub->convertData(msg.second);
+                            if(firstMsg) {
+                                timestamp = data->info->header.stamp;
+                                firstMsg = false;
+                            }
+                            pub->publish(std::move(data), timestamp);
+                        } catch(const std::exception& error) {
+                            RCLCPP_WARN_THROTTLE(
+                                getROSNode()->get_logger(), *getROSNode()->get_clock(), 5000, "Dropping invalid synchronized image: %s", error.what());
                         }
-                        pub->publish(std::move(data), timestamp);
                     }
                 }
             }
@@ -66,7 +71,7 @@ void Sync::closeQueues() {
 
 void Sync::addPublishers(const std::vector<std::shared_ptr<sensor_helpers::ImagePublisher>>& pubs) {
     for(auto& pub : pubs) {
-        pub->link(getInputByName(pub->getQueueName()));
+        pub->linkEncoded(getInputByName(pub->getQueueName()));
     }
     publishers.insert(publishers.end(), pubs.begin(), pubs.end());
 }

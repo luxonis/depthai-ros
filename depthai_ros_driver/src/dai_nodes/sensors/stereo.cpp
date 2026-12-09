@@ -1,4 +1,4 @@
-#include "depthai_ros_driver_v3/dai_nodes/sensors/stereo.hpp"
+#include "depthai_ros_driver/dai_nodes/sensors/stereo.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -11,17 +11,17 @@
 #include "depthai/pipeline/datatype/ImgFrame.hpp"
 #include "depthai/pipeline/node/NeuralDepth.hpp"
 #include "depthai/pipeline/node/StereoDepth.hpp"
-#include "depthai_ros_driver_v3/dai_nodes/nn/nn_helpers.hpp"
-#include "depthai_ros_driver_v3/dai_nodes/nn/spatial_nn_wrapper.hpp"
-#include "depthai_ros_driver_v3/dai_nodes/sensors/feature_tracker.hpp"
-#include "depthai_ros_driver_v3/dai_nodes/sensors/img_pub.hpp"
-#include "depthai_ros_driver_v3/dai_nodes/sensors/output_rotation.hpp"
-#include "depthai_ros_driver_v3/dai_nodes/sensors/rgbd.hpp"
-#include "depthai_ros_driver_v3/dai_nodes/sensors/sensor_helpers.hpp"
-#include "depthai_ros_driver_v3/dai_nodes/sensors/sensor_wrapper.hpp"
-#include "depthai_ros_driver_v3/param_handlers/base_param_handler.hpp"
-#include "depthai_ros_driver_v3/param_handlers/stereo_param_handler.hpp"
-#include "depthai_ros_driver_v3/utils.hpp"
+#include "depthai_ros_driver/dai_nodes/nn/nn_helpers.hpp"
+#include "depthai_ros_driver/dai_nodes/nn/spatial_nn_wrapper.hpp"
+#include "depthai_ros_driver/dai_nodes/sensors/feature_tracker.hpp"
+#include "depthai_ros_driver/dai_nodes/sensors/img_pub.hpp"
+#include "depthai_ros_driver/dai_nodes/sensors/output_rotation.hpp"
+#include "depthai_ros_driver/dai_nodes/sensors/rgbd.hpp"
+#include "depthai_ros_driver/dai_nodes/sensors/sensor_helpers.hpp"
+#include "depthai_ros_driver/dai_nodes/sensors/sensor_wrapper.hpp"
+#include "depthai_ros_driver/param_handlers/base_param_handler.hpp"
+#include "depthai_ros_driver/param_handlers/stereo_param_handler.hpp"
+#include "depthai_ros_driver/utils.hpp"
 #include "rclcpp/node.hpp"
 
 namespace depthai_ros_driver {
@@ -266,6 +266,7 @@ void Stereo::setupRectQueue(std::shared_ptr<dai::Device> device,
     convConfig.getBaseDeviceTimestamp = ph->getParam<bool>("i_get_base_device_timestamp");
     convConfig.updateROSBaseTimeOnRosMsg = ph->getParam<bool>("i_update_ros_base_time_on_ros_msg");
     convConfig.lowBandwidth = ph->getParam<bool>(isLeft ? "i_left_rect_low_bandwidth" : "i_right_rect_low_bandwidth");
+    convConfig.ffmpegEncoder = ph->getParam<std::string>(isLeft ? "i_left_rect_low_bandwidth_ffmpeg_encoder" : "i_right_rect_low_bandwidth_ffmpeg_encoder");
     convConfig.encoding = dai::ImgFrame::Type::GRAY8;
     convConfig.addExposureOffset = ph->getParam<bool>(isLeft ? "i_left_rect_add_exposure_offset" : "i_right_rect_add_exposure_offset");
     convConfig.expOffset = static_cast<dai::CameraExposureOffset>(ph->getParam<int>(isLeft ? "i_left_rect_exposure_offset" : "i_right_rect_exposure_offset"));
@@ -277,7 +278,7 @@ void Stereo::setupRectQueue(std::shared_ptr<dai::Device> device,
     pubConfig.undistorted = true;
     pubConfig.width = ph->getParam<int>("i_width");
     pubConfig.height = ph->getParam<int>("i_height");
-    pubConfig.topicName = "~/" + sensorName + "_rectified";
+    pubConfig.topicName = "~/" + sensorName + (rsCompatibilityMode() ? "" : "_rectified");
     pubConfig.topicSuffix = rsCompatibilityMode() ? "/image_rect_raw" : "/image_rect";
     pubConfig.maxQSize = ph->getOtherNodeParam<int>(sensorName, "i_max_q_size");
     pubConfig.socket = sensorInfo.socket;
@@ -304,6 +305,7 @@ void Stereo::setupStereoQueue(std::shared_ptr<dai::Device> device) {
     convConfig.tfPrefix = tfPrefix;
     convConfig.updateROSBaseTimeOnRosMsg = ph->getParam<bool>(ParamNames::UPDATE_ROS_BASE_TIME_ON_ROS_MSG);
     convConfig.lowBandwidth = ph->getParam<bool>(ParamNames::LOW_BANDWIDTH);
+    convConfig.ffmpegEncoder = ph->getParam<std::string>(ParamNames::LOW_BANDWIDTH_FFMPEG_ENCODER);
     convConfig.encoding = dai::ImgFrame::Type::RAW8;
     convConfig.addExposureOffset = ph->getParam<bool>(ParamNames::ADD_EXPOSURE_OFFSET);
     convConfig.expOffset = static_cast<dai::CameraExposureOffset>(ph->getParam<int>(ParamNames::EXPOSURE_OFFSET));

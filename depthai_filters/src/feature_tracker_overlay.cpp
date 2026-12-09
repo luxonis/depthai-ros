@@ -13,17 +13,17 @@ FeatureTrackerOverlay::FeatureTrackerOverlay(const rclcpp::NodeOptions& options)
     onInit();
 }
 void FeatureTrackerOverlay::onInit() {
-    imgSub.subscribe(this, "rgb/preview/image_raw");
-    featureSub.subscribe(this, "feature_tracker/tracked_features");
+    imgSub.subscribe(this, "rgb/preview/image_raw", rclcpp::QoS(10));
+    featureSub.subscribe(this, "feature_tracker/tracked_features", rclcpp::QoS(10));
     sync = std::make_unique<message_filters::Synchronizer<syncPolicy>>(syncPolicy(10), imgSub, featureSub);
     sync->registerCallback(std::bind(&FeatureTrackerOverlay::overlayCB, this, std::placeholders::_1, std::placeholders::_2));
     overlayPub = this->create_publisher<sensor_msgs::msg::Image>("overlay", 10);
 }
 
 void FeatureTrackerOverlay::overlayCB(const sensor_msgs::msg::Image::ConstSharedPtr& img,
-                                      const depthai_ros_msgs_v3::msg::TrackedFeatures::ConstSharedPtr& features) {
+                                      const depthai_ros_msgs::msg::TrackedFeatures::ConstSharedPtr& features) {
     cv::Mat imgMat = utils::msgToMat(this->get_logger(), img, sensor_msgs::image_encodings::BGR8);
-    std::vector<depthai_ros_msgs_v3::msg::TrackedFeature> f = features->features;
+    std::vector<depthai_ros_msgs::msg::TrackedFeature> f = features->features;
     trackFeaturePath(f);
     drawFeatures(imgMat);
     sensor_msgs::msg::Image outMsg;
@@ -32,7 +32,7 @@ void FeatureTrackerOverlay::overlayCB(const sensor_msgs::msg::Image::ConstShared
     overlayPub->publish(outMsg);
 }
 
-void FeatureTrackerOverlay::trackFeaturePath(std::vector<depthai_ros_msgs_v3::msg::TrackedFeature>& features) {
+void FeatureTrackerOverlay::trackFeaturePath(std::vector<depthai_ros_msgs::msg::TrackedFeature>& features) {
     std::unordered_set<featureIdType> newTrackedIDs;
     for(auto& currentFeature : features) {
         auto currentID = currentFeature.id;

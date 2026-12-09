@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <package format="3">
-  <name>depthai_filters_v3</name>
-  <version>3.3.0</version>
+  <name>depthai_filters</name>
+  <version>3.5.0</version>
   <description>Depthai filters package</description>
   <author>Adam Serafin</author>
   <maintainer email="sebastjan.ahtik@luxonis.com">Aljaž Sebastjan Ahtik</maintainer>
@@ -18,7 +18,13 @@
   <depend>cv_bridge</depend>
   <depend>image_transport</depend>
   <depend>visualization_msgs</depend>
-  <depend>depthai_ros_msgs_v3</depend>
+  <depend>depthai_ros_msgs</depend>
+
+  <test_depend>ament_cmake_ros</test_depend>
+  <test_depend>launch_testing_ament_cmake</test_depend>
+  <test_depend>rclpy</test_depend>
+  <test_depend>rcl_interfaces</test_depend>
+  <test_depend>python3-numpy</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

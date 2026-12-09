@@ -24,12 +24,12 @@ from rcl_interfaces.msg import (
 import time
 from ament_index_python.packages import get_package_share_directory
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from depthai_ros_driver_v3.test_helper import TestHelper
+from depthai_ros_driver.test_helper import TestHelper
 
 
 @pytest.mark.rostest
 def generate_test_description():
-    depthai_prefix = get_package_share_directory("depthai_ros_driver_v3")
+    depthai_prefix = get_package_share_directory("depthai_ros_driver")
     params_file = os.path.join(depthai_prefix, "config", "driver.yaml")
     rviz_config = os.path.join(depthai_prefix, "config", "rviz", "rgbd.rviz")
 
@@ -62,7 +62,7 @@ def generate_test_description():
             "pointcloud.enable": "false",
             "enable_color": "true",
             "enable_depth": "true",
-            "enable_infra1": "false",
+            "enable_infra1": "true",
             "enable_infra2": "false",
             "depth_module.depth_profile": "640,400,30",
             "rgb_camera.color_profile": "640,400,30",
@@ -123,8 +123,15 @@ class TestDriverLaunch(unittest.TestCase):
             )
         )
 
+    def test_published_infrared(self):
+        self.assertTrue(self.testHelper.testIncomingMessages(
+            Image, "/camera/camera/infra1/image_rect_raw"))
+        self.assertTrue(self.testHelper.testIncomingMessages(
+            CameraInfo, "/camera/camera/infra1/camera_info"))
+
     def test_published_imu_messages(self, proc_output):
-        self.assertTrue(self.testHelper.testIncomingMessages(Imu, "/camera/camera/imu"))
+        # RVC4 fusion initialization can exceed the five-second image timeout.
+        self.assertTrue(self.testHelper.testIncomingMessages(Imu, "/camera/camera/imu", timeout=30))
 
 
 @launch_testing.post_shutdown_test()

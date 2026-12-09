@@ -2,6 +2,13 @@
 Changelog for package depthai-ros
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.5.0 (2026-12-02)
+------------------
+* Require DepthAI 3.12.0 or newer; align package versions at 3.5.0.
+* Bridge and driver C++ ABI changes require rebuilding downstream C++ packages.
+* Add a pinned depthai-core submodule and Docker support for bundled or installed SDK sources.
+* Add ROS Lyrical Docker builds and validate release tags before publishing.
+
 3.3.0 (2026-06-10)
 ------------------
 * Require DepthAI 3.7.1 packages.

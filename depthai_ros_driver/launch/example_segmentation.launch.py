@@ -13,7 +13,7 @@ from launch.substitutions import LaunchConfiguration
 
 def launch_setup(context, *args, **kwargs):
     name = LaunchConfiguration("name").perform(context)
-    depthai_prefix = get_package_share_directory("depthai_ros_driver_v3")
+    depthai_prefix = get_package_share_directory("depthai_ros_driver")
     rviz_config = os.path.join(depthai_prefix, "config", "rviz", "segmentation.rviz")
 
     params_file = LaunchConfiguration("params_file")
@@ -34,7 +34,7 @@ def launch_setup(context, *args, **kwargs):
 
 
 def generate_launch_description():
-    depthai_prefix = get_package_share_directory("depthai_ros_driver_v3")
+    depthai_prefix = get_package_share_directory("depthai_ros_driver")
     declared_arguments = [
         DeclareLaunchArgument("name", default_value="oak"),
         DeclareLaunchArgument(

@@ -1,6 +1,10 @@
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-Changelog for package depthai_ros_msgs_v3
+Changelog for package depthai_ros_msgs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+3.5.0 (2026-12-02)
+------------------
+* Replace geometry_msgs/Pose2D with vision_msgs/Pose2D in HandLandmark landmarks and NormalizedImageCrop request corners. Update affected consumers for the new field layout and rebuild generated interfaces.
 
 3.4.0 (2026-08-18)
 ------------------
@@ -26,7 +30,7 @@ Changelog for package depthai_ros_msgs_v3
 * Update release preparation defaults for DepthAI 3.6.1.
 
 2.5.3 (2022-08-21)
------------
+------------------
 * Updated release version
 * moved the depthai bridge position of find package (`#115 <https://github.com/luxonis/depthai-ros/issues/115>`_)
 * Contributors: Sachin, Sachin Guruswamy

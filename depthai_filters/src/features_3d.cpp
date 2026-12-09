@@ -1,5 +1,6 @@
 #include "depthai_filters/features_3d.hpp"
 
+#include <cmath>
 #include <limits>
 
 #if __has_include("cv_bridge/cv_bridge.hpp")
@@ -18,9 +19,9 @@ Features3D::Features3D(const rclcpp::NodeOptions& options) : rclcpp::Node("featu
     onInit();
 }
 void Features3D::onInit() {
-    depthSub.subscribe(this, "stereo/image_raw");
-    infoSub.subscribe(this, "stereo/camera_info");
-    featureSub.subscribe(this, "feature_tracker/tracked_features");
+    depthSub.subscribe(this, "stereo/image_raw", rclcpp::QoS(10));
+    infoSub.subscribe(this, "stereo/camera_info", rclcpp::QoS(10));
+    featureSub.subscribe(this, "feature_tracker/tracked_features", rclcpp::QoS(10));
     sync = std::make_unique<message_filters::Synchronizer<syncPolicy>>(syncPolicy(10), depthSub, infoSub, featureSub);
     sync->registerCallback(std::bind(&Features3D::overlayCB, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
     pclPub = this->create_publisher<sensor_msgs::msg::PointCloud2>("features", 10);
@@ -44,7 +45,7 @@ float Features3D::getDepthAt(int x, int y, const sensor_msgs::msg::Image::ConstS
 }
 void Features3D::overlayCB(const sensor_msgs::msg::Image::ConstSharedPtr& depth,
                            const sensor_msgs::msg::CameraInfo::ConstSharedPtr& info,
-                           const depthai_ros_msgs_v3::msg::TrackedFeatures::ConstSharedPtr& features) {
+                           const depthai_ros_msgs::msg::TrackedFeatures::ConstSharedPtr& features) {
     sensor_msgs::msg::PointCloud2 cloud;
     cloud.header.frame_id = info->header.frame_id;  // Set this to your camera's frame
     cloud.header.stamp = depth->header.stamp;
@@ -60,7 +61,11 @@ void Features3D::overlayCB(const sensor_msgs::msg::Image::ConstSharedPtr& depth,
     double cx = info->k[2];
     double cy = info->k[5];
     for(const auto& feature : features->features) {
-        float depthVal = getDepthAt(feature.position.x, feature.position.y, depth);  // Define this function based on your depth image structure
+        // Check the floating-point coordinates before truncation: -0.25 must
+        // not become pixel zero, and NaN/infinity must never be cast to int.
+        const auto x = feature.position.x, y = feature.position.y;
+        const bool inside = std::isfinite(x) && std::isfinite(y) && x >= 0 && y >= 0 && x < depth->width && y < depth->height;
+        float depthVal = inside ? getDepthAt(static_cast<int>(x), static_cast<int>(y), depth) : std::numeric_limits<float>::quiet_NaN();
         *out_x = (feature.position.x - cx) * depthVal / fx;
         *out_y = (feature.position.y - cy) * depthVal / fy;
         *out_z = depthVal;

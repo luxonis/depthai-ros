@@ -11,7 +11,7 @@ from launch_ros.descriptions import ComposableNode
 
 def launch_setup(context, *args, **kwargs):
     params_file = LaunchConfiguration("params_file")
-    filters_prefix = get_package_share_directory("depthai_filters_v3")
+    filters_prefix = get_package_share_directory("depthai_filters")
     name = LaunchConfiguration('name').perform(context)
 
     return [
@@ -34,7 +34,7 @@ def launch_setup(context, *args, **kwargs):
 def generate_launch_description():
     print("This functionality is still under development!")
     return LaunchDescription()
-    depthai_filters_prefix = get_package_share_directory("depthai_filters_v3")
+    depthai_filters_prefix = get_package_share_directory("depthai_filters")
 
     declared_arguments = [
         DeclareLaunchArgument("name", default_value="oak"),

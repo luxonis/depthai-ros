@@ -14,12 +14,12 @@ from sensor_msgs.msg import Imu
 from vision_msgs.msg import Detection3DArray
 from ament_index_python.packages import get_package_share_directory
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from depthai_ros_driver_v3.test_helper import TestHelper
+from depthai_ros_driver.test_helper import TestHelper
 
 
 @pytest.mark.rostest
 def generate_test_description():
-    depthai_prefix = get_package_share_directory("depthai_ros_driver_v3")
+    depthai_prefix = get_package_share_directory("depthai_ros_driver")
     params_file = os.path.join(depthai_prefix, "config", "yolo_spatial.yaml")
     rviz_config = os.path.join(depthai_prefix, "config", "rviz", "rgbd.rviz")
 
@@ -90,7 +90,8 @@ class TestDriverLaunch(unittest.TestCase):
         proc_output.assertWaitFor("Driver ready!", timeout=10.0, stream="stderr")
 
     def test_published_imu_messages(self, proc_output):
-        self.assertTrue(self.testHelper.testIncomingMessages(Imu, "/oak/imu/data"))
+        # RVC4 fusion initialization can exceed the five-second image timeout.
+        self.assertTrue(self.testHelper.testIncomingMessages(Imu, "/oak/imu/data", timeout=30))
 
     def test_published_detections(self, proc_output):
         self.assertTrue(

@@ -14,7 +14,7 @@ from sensor_msgs.msg import Image
 
 from ament_index_python.packages import get_package_share_directory
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from depthai_ros_driver_v3.test_helper import TestHelper
+from depthai_ros_driver.test_helper import TestHelper
 
 IS_RVC2 = os.getenv("DEPTHAI_PLATFORM") == "rvc2"
 
@@ -22,7 +22,7 @@ IS_RVC2 = os.getenv("DEPTHAI_PLATFORM") == "rvc2"
 @pytest.mark.rostest
 @unittest.skipUnless(IS_RVC2, reason="Test not supported on RVC4")
 def generate_test_description():
-    depthai_prefix = get_package_share_directory("depthai_ros_driver_v3")
+    depthai_prefix = get_package_share_directory("depthai_ros_driver")
     params_file = os.path.join(depthai_prefix, "config", "segmentation.yaml")
     rviz_config = os.path.join(depthai_prefix, "config", "rviz", "rgbd.rviz")
 

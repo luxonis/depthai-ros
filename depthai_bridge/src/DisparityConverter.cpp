@@ -21,7 +21,7 @@ void DisparityConverter::toRosMsg(std::shared_ptr<dai::ImgFrame> inData, std::de
     outDispImageMsg.min_disparity = focalLength * baseline / maxDepth;
     outDispImageMsg.max_disparity = focalLength * baseline / minDepth;
 
-    outDispImageMsg.t = baseline / 100.0;  // converting cm to meters
+    outDispImageMsg.t = baseline;  // already in meters (converted in the constructor)
 
     ImageMsgs::Image& outImageMsg = outDispImageMsg.image;
     outImageMsg.encoding = sensor_msgs::image_encodings::TYPE_32FC1;
@@ -38,7 +38,7 @@ void DisparityConverter::toRosMsg(std::shared_ptr<dai::ImgFrame> inData, std::de
         std::vector<float> convertedData(inData->getData().begin(), inData->getData().end());
         outImageMsg.data.assign(convertedData.begin(), convertedData.end());
     } else {
-        outDispImageMsg.delta_d = 1.0 / 32.0;
+        outDispImageMsg.delta_d = 1.0 / 8.0;
         size_t size = inData->getHeight() * inData->getWidth() * sizeof(float);
         outImageMsg.data.resize(size);
         outImageMsg.height = inData->getHeight();
@@ -52,7 +52,7 @@ void DisparityConverter::toRosMsg(std::shared_ptr<dai::ImgFrame> inData, std::de
         std::transform(reinterpret_cast<const int16_t*>(inData->getData().data()),
                        reinterpret_cast<const int16_t*>(inData->getData().data() + inData->getData().size()),
                        std::back_inserter(convertedData),
-                       [](int16_t disp) -> float { return static_cast<float>(disp) / 32.0; });
+                       [](int16_t disp) -> float { return static_cast<float>(disp) / 8.0; });
 
         outImageMsg.data.assign(convertedData.begin(), convertedData.end());
     }

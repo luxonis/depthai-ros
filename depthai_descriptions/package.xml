@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
 <package format="3">
-  <name>depthai_descriptions_v3</name>
-  <version>3.3.0</version>
-  <description>The depthai_descriptions_v3 package</description>
+  <name>depthai_descriptions</name>
+  <version>3.5.0</version>
+  <description>The depthai_descriptions package</description>
 
   <author>Adam Serafin</author>
 
@@ -23,7 +23,7 @@
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>visualization_msgs</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
-  <exec_depend>depthai_ros_msgs_v3</exec_depend>
+  <exec_depend>depthai_ros_msgs</exec_depend>
   <test_depend>ament_cmake_pytest</test_depend>
 
   <export>

@@ -5,6 +5,7 @@ from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
     IncludeLaunchDescription,
+    GroupAction,
     OpaqueFunction,
 )
 from launch.conditions import IfCondition
@@ -49,7 +50,7 @@ def launch_setup(context, *args, **kwargs):
         log_level = "debug"
 
     urdf_launch_dir = os.path.join(
-        get_package_share_directory("depthai_descriptions_v3"), "launch"
+        get_package_share_directory("depthai_descriptions"), "launch"
     )
 
     parent_frame = LaunchConfiguration(
@@ -133,10 +134,10 @@ def launch_setup(context, *args, **kwargs):
                 "i_height": int(depth_profile[1]),
                 "i_fps": float(depth_profile[2]),
                 "i_left_rect_publish_topic": is_launch_config_true(
-                    context, "enable_infra1"
+                    context, "enable_infra2"
                 ),
                 "i_right_rect_publish_topic": is_launch_config_true(
-                    context, "enable_infra2"
+                    context, "enable_infra1"
                 ),
             },
             "infra1": {
@@ -203,37 +204,40 @@ def launch_setup(context, *args, **kwargs):
             output="log",
             arguments=["-d", LaunchConfiguration("rviz_config")],
         ),
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(
-                os.path.join(urdf_launch_dir, "urdf_launch.py")
+        # Description arguments must not become defaults for the next camera.
+        GroupAction(actions=[
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    os.path.join(urdf_launch_dir, "urdf_launch.py")
+                ),
+                launch_arguments={
+                    "namespace": namespace,
+                    "rsp_name": name,
+                    "tf_prefix": tf_prefix,
+                    "camera_model": camera_model,
+                    "base_frame": name,
+                    "parent_frame": parent_frame,
+                    "cam_pos_x": cam_pos_x,
+                    "cam_pos_y": cam_pos_y,
+                    "cam_pos_z": cam_pos_z,
+                    "cam_roll": cam_roll,
+                    "cam_pitch": cam_pitch,
+                    "cam_yaw": cam_yaw,
+                    "use_composition": use_composition,
+                    "use_base_descr": publish_tf_from_calibration,
+                    # Defer IMU selection until the device is connected in calibration mode.
+                    "has_imu": "false" if publish_tf_from_calibration.perform(context) == "true" else "auto",
+                    "imu_sensor": "" if publish_tf_from_calibration.perform(context) == "true" else imu_sensor,
+                    "imu_frame": resolved_imu_frame,
+                    "pose_source": pose_source,
+                    "model_selection": model_selection,
+                    "fallback_model": fallback_model,
+                    "mesh_model": mesh_model,
+                    "legacy_frame_aliases": legacy_frame_aliases,
+                    "rs_compat": rs_compat,
+                }.items(),
             ),
-            launch_arguments={
-                "namespace": namespace,
-                "rsp_name": name,
-                "tf_prefix": tf_prefix,
-                "camera_model": camera_model,
-                "base_frame": name,
-                "parent_frame": parent_frame,
-                "cam_pos_x": cam_pos_x,
-                "cam_pos_y": cam_pos_y,
-                "cam_pos_z": cam_pos_z,
-                "cam_roll": cam_roll,
-                "cam_pitch": cam_pitch,
-                "cam_yaw": cam_yaw,
-                "use_composition": use_composition,
-                "use_base_descr": publish_tf_from_calibration,
-                # Defer IMU selection until the device is connected in calibration mode.
-                "has_imu": "false" if publish_tf_from_calibration.perform(context) == "true" else "auto",
-                "imu_sensor": "" if publish_tf_from_calibration.perform(context) == "true" else imu_sensor,
-                "imu_frame": resolved_imu_frame,
-                "pose_source": pose_source,
-                "model_selection": model_selection,
-                "fallback_model": fallback_model,
-                "mesh_model": mesh_model,
-                "legacy_frame_aliases": legacy_frame_aliases,
-                "rs_compat": rs_compat,
-            }.items(),
-        ),
+        ], scoped=True),
         ComposableNodeContainer(
             name=f"{name}_container",
             namespace=namespace,
@@ -241,7 +245,7 @@ def launch_setup(context, *args, **kwargs):
             executable="component_container",
             composable_node_descriptions=[
                 ComposableNode(
-                    package="depthai_ros_driver_v3",
+                    package="depthai_ros_driver",
                     plugin="depthai_ros_driver::Driver",
                     name=name,
                     namespace=namespace,
@@ -261,7 +265,7 @@ def launch_setup(context, *args, **kwargs):
 
 
 def generate_launch_description():
-    depthai_prefix = get_package_share_directory("depthai_ros_driver_v3")
+    depthai_prefix = get_package_share_directory("depthai_ros_driver")
 
     declared_arguments = [
         DeclareLaunchArgument("name", default_value="oak"),

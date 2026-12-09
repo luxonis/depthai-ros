@@ -9,12 +9,14 @@
 
 TEST(DescriptionRunner, PreservesArgumentsWithoutShellExpansion) {
     const std::string value = "space ' quote $(echo injected); $HOME";
-    EXPECT_EQ(depthai_bridge::detail::runDescriptionCommand({"python3", "-c", "import sys; print(sys.argv[1], end='')", value}), value);
+    EXPECT_EQ(depthai_bridge::detail::runDescriptionCommand({depthai_bridge::detail::descriptionPython, "-c", "import sys; print(sys.argv[1], end='')", value}),
+              value);
 }
 
 TEST(DescriptionRunner, RejectsFailuresAndIncludesStderr) {
     try {
-        depthai_bridge::detail::runDescriptionCommand({"python3", "-c", "import sys; print('invalid IMU', file=sys.stderr); sys.exit(2)"});
+        depthai_bridge::detail::runDescriptionCommand(
+            {depthai_bridge::detail::descriptionPython, "-c", "import sys; print('invalid IMU', file=sys.stderr); sys.exit(2)"});
         FAIL() << "Expected nonzero status to throw";
     } catch(const std::runtime_error& error) {
         EXPECT_NE(std::string(error.what()).find("invalid IMU"), std::string::npos);
@@ -22,13 +24,19 @@ TEST(DescriptionRunner, RejectsFailuresAndIncludesStderr) {
 }
 
 TEST(DescriptionRunner, RejectsEmptyOutput) {
-    EXPECT_THROW(depthai_bridge::detail::runDescriptionCommand({"python3", "-c", "pass"}), std::runtime_error);
+    EXPECT_THROW(depthai_bridge::detail::runDescriptionCommand({depthai_bridge::detail::descriptionPython, "-c", "pass"}), std::runtime_error);
 }
 
 TEST(DescriptionRunner, ResolvesInstalledDescriptionAndDetectedChip) {
-    const auto script = ament_index_cpp::get_package_share_directory("depthai_descriptions_v3") + "/scripts/resolve_description.py";
-    const auto output = depthai_bridge::detail::runDescriptionCommand(
-        {"python3", script, "--output=json", "--detected-imu=BMI270", "camera_model:=OAK-D-SR", "pose_source:=board", "use_base_descr:=true", "has_imu:=true"});
+    const auto script = ament_index_cpp::get_package_share_directory("depthai_descriptions") + "/scripts/resolve_description.py";
+    const auto output = depthai_bridge::detail::runDescriptionCommand({depthai_bridge::detail::descriptionPython,
+                                                                       script,
+                                                                       "--output=json",
+                                                                       "--detected-imu=BMI270",
+                                                                       "camera_model:=OAK-D-SR",
+                                                                       "pose_source:=board",
+                                                                       "use_base_descr:=true",
+                                                                       "has_imu:=true"});
     const auto result = nlohmann::json::parse(output);
     EXPECT_EQ(result.at("model"), "OAK-D-SR");
     EXPECT_EQ(result.at("imu_sensor"), "BMI");
@@ -37,7 +45,7 @@ TEST(DescriptionRunner, ResolvesInstalledDescriptionAndDetectedChip) {
 }
 
 TEST(DescriptionRunner, CustomArgumentsReplaceDriverMappings) {
-    const auto share = ament_index_cpp::get_package_share_directory("depthai_descriptions_v3");
+    const auto share = ament_index_cpp::get_package_share_directory("depthai_descriptions");
     const auto arguments = depthai_bridge::detail::descriptionCommand(
         share, "", "camera_name:=custom", "UNSUPPORTED_IMU", {"camera_model:=UNKNOWN", "base_frame:=driver_override", "has_imu:=true", "pose_source:=board"});
     const auto result = nlohmann::json::parse(depthai_bridge::detail::runDescriptionCommand(arguments));

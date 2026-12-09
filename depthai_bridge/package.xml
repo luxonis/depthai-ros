@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
 <package format="3">
-    <name>depthai_bridge_v3</name>
-    <version>3.3.0</version>
-    <description>The depthai_bridge_v3 package</description>
+    <name>depthai_bridge</name>
+    <version>3.5.0</version>
+    <description>The depthai_bridge package</description>
 
     <author>Sachin Guruswamy</author>
     <author>Adam Serafin</author>
@@ -20,8 +20,8 @@
     <test_depend>ament_cmake_gtest</test_depend>
     <depend>cv_bridge</depend>
     <depend>camera_info_manager</depend>
-    <depend version_gte="3.7.1">depthai_v3</depend>
-    <depend>depthai_ros_msgs_v3</depend>
+    <depend version_gte="3.12.0">depthai</depend>
+    <depend>depthai_ros_msgs</depend>
     <depend>image_transport</depend>
     <depend>libopencv-dev</depend>
     <depend>ros_environment</depend>
@@ -38,7 +38,7 @@
 
     <exec_depend>robot_state_publisher</exec_depend>
     <exec_depend>xacro</exec_depend>
-    <exec_depend>depthai_descriptions_v3</exec_depend>
+    <exec_depend>depthai_descriptions</exec_depend>
 
     <export>
         <build_type>ament_cmake</build_type>

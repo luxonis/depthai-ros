@@ -3,7 +3,7 @@
 #include <memory>
 
 #include "depthai_bridge/TrackSpatialDetectionConverter.hpp"
-#include "depthai_ros_msgs_v3/msg/track_detection2_d_array.hpp"
+#include "depthai_ros_msgs/msg/track_detection2_d_array.hpp"
 
 namespace depthai_bridge {
 
@@ -22,7 +22,7 @@ TEST(TrackSpatialDetectionConverterTest, ToRosMsgNormalized) {
     tracklet.spatialCoordinates.z = 300;
     trackData->tracklets.push_back(tracklet);
 
-    std::deque<depthai_ros_msgs_v3::msg::TrackDetection2DArray> opDetectionMsgs;
+    std::deque<depthai_ros_msgs::msg::TrackDetection2DArray> opDetectionMsgs;
     converter.toRosMsg(trackData, opDetectionMsgs);
 
     ASSERT_EQ(opDetectionMsgs.size(), 1);
@@ -59,7 +59,7 @@ TEST(TrackSpatialDetectionConverterTest, ToRosMsgDenormalized) {
     tracklet.spatialCoordinates.z = 300;
     trackData->tracklets.push_back(tracklet);
 
-    std::deque<depthai_ros_msgs_v3::msg::TrackDetection2DArray> opDetectionMsgs;
+    std::deque<depthai_ros_msgs::msg::TrackDetection2DArray> opDetectionMsgs;
     converter.toRosMsg(trackData, opDetectionMsgs);
 
     ASSERT_EQ(opDetectionMsgs.size(), 1);

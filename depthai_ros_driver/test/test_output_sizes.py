@@ -10,11 +10,17 @@ import launch_testing.markers
 from launch_ros.actions import ComposableNodeContainer
 from launch_ros.descriptions import ComposableNode
 import rclpy
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import QoSProfile
 from sensor_msgs.msg import Image, CameraInfo
 from vision_msgs.msg import Detection3DArray
 
+# Check geometry and delivery without best-effort fragment loss.
+TEST_QOS = QoSProfile(depth=10)
 DEVICE = os.getenv('DEPTHAI_ROTATION_TEST_DEVICE', '')
+PLATFORM = os.getenv('DEPTHAI_PLATFORM', '')
+if DEVICE and PLATFORM not in ('rvc2', 'rvc4'):
+    raise ValueError('Set DEPTHAI_PLATFORM=rvc2 or rvc4 when selecting a device')
+IS_RVC4 = PLATFORM == 'rvc4'
 MODE = os.getenv('DEPTHAI_ROTATION_SIZE_CASE', 'decimation')
 ANGLE = int(os.getenv('DEPTHAI_ROTATION_TEST_ANGLE', '90'))
 FACTOR = int(os.getenv('DEPTHAI_ROTATION_DECIMATION_FACTOR', '2'))
@@ -33,13 +39,13 @@ elif MODE == 'spatial':
                    'stereo.i_aligned': SPATIAL_ALIGNED})
     TOPIC = '/oak/nn/passthrough_depth'
     # OAK4 aligns to the 512x384 model; the USB RGBD pipeline retains 640x400 depth.
-    SIZE = (512, 384) if '.' in DEVICE or not SPATIAL_ALIGNED else (640, 400)
+    SIZE = (512, 384) if IS_RVC4 or not SPATIAL_ALIGNED else (640, 400)
 else:
     params.update({'stereo.i_aligned': MODE == 'aligned', 'stereo.i_enable_decimation_filter': True,
                    'stereo.i_decimation_filter_decimation_factor': FACTOR})
     TOPIC = '/oak/stereo'
-    SIZE = (320, 200) if FACTOR == 2 else (224, 133 if '.' in DEVICE else 134)
-    if MODE == 'aligned' and '.' in DEVICE:
+    SIZE = (320, 200) if FACTOR == 2 else (224, 133 if IS_RVC4 else 134)
+    if MODE == 'aligned' and IS_RVC4:
         SIZE = (640, 400)
 
 
@@ -49,7 +55,7 @@ def generate_test_description():
         return launch.LaunchDescription([launch_testing.actions.ReadyToTest()])
     return launch.LaunchDescription([ComposableNodeContainer(
         name='sizes', namespace='', package='rclcpp_components', executable='component_container',
-        composable_node_descriptions=[ComposableNode(package='depthai_ros_driver_v3',
+        composable_node_descriptions=[ComposableNode(package='depthai_ros_driver',
             plugin='depthai_ros_driver::Driver', name='oak', parameters=[params])], output='screen'),
         launch_testing.actions.ReadyToTest()])
 
@@ -75,11 +81,11 @@ class TestSizes(unittest.TestCase):
                 image_count += 1
 
         subscriptions = [node.create_subscription(t, TOPIC + suffix,
-            lambda m,k=suffix: receive(m,k), qos_profile_sensor_data)
+            lambda m,k=suffix: receive(m,k), TEST_QOS)
             for t,suffix in [(Image, '/image_raw'), (CameraInfo, '/camera_info')]]
         if MODE == 'spatial':
             subscriptions.append(node.create_subscription(Detection3DArray, '/oak/nn/spatial_detections',
-                receive_detections, qos_profile_sensor_data))
+                receive_detections, TEST_QOS))
         try:
             deadline = time.monotonic() + 60
             while (len(messages) < 2 or image_count < 5 or (MODE == 'spatial' and detection_count < 5)) and time.monotonic() < deadline:
@@ -87,7 +93,7 @@ class TestSizes(unittest.TestCase):
             self.assertEqual(len(messages), 2)
             self.assertGreaterEqual(image_count, 5)
             expected = SIZE[::-1] if ANGLE % 180 else SIZE
-            if MODE == 'nn' or (MODE == 'spatial' and ('.' in DEVICE or not SPATIAL_ALIGNED)):
+            if MODE == 'nn' or (MODE == 'spatial' and (IS_RVC4 or not SPATIAL_ALIGNED)):
                 expected = SIZE
             for key,msg in messages.items():
                 print(key, msg.width, msg.height, msg.header.frame_id, flush=True)

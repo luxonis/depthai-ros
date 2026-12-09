@@ -13,6 +13,7 @@ on:
       - iron
       - jazzy
       - kilted
+      - lyrical
     tags:
       - 'v*'
   pull_request:
@@ -26,6 +27,7 @@ on:
       - iron
       - jazzy
       - kilted
+      - lyrical
 
 jobs:
   lint:
@@ -35,35 +37,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - ros_distro: humble
-            runner: ubuntu-22.04
-            linter: clang_format
-
-          - ros_distro: humble
-            runner: ubuntu-22.04
-            linter: xmllint
-
-          - ros_distro: humble
-            runner: ubuntu-22.04
-            linter: pep257
-
-          - ros_distro: humble
-            runner: ubuntu-22.04
-            linter: lint_cmake
-
-          - ros_distro: jazzy
+          - ros_distro: kilted
             runner: ubuntu-24.04
             linter: clang_format
 
-          - ros_distro: jazzy
+          - ros_distro: kilted
             runner: ubuntu-24.04
             linter: xmllint
 
-          - ros_distro: jazzy
+          - ros_distro: kilted
             runner: ubuntu-24.04
             linter: pep257
 
-          - ros_distro: jazzy
+          - ros_distro: kilted
             runner: ubuntu-24.04
             linter: lint_cmake
 
@@ -86,11 +72,15 @@ jobs:
           linter: clang_format
           arguments: --config ./.clang-format
           package-name: |
-            depthai_bridge_v3
-            depthai_examples_v3
-            depthai_ros_msgs_v3
-            depthai_ros_driver_v3
-            depthai_ros_v3
+            depthai_bridge
+            depthai_examples
+            depthai_ros_msgs
+            depthai_ros_driver
+            depthai_ros
+
+      - name: Test Docker release tags
+        if: matrix.linter == 'lint_cmake'
+        run: python3 .ci/test_release_tags.py
 
       - name: Run ${{ matrix.linter }}
         if: matrix.linter != 'clang_format'
@@ -99,10 +89,10 @@ jobs:
           distribution: ${{ matrix.ros_distro }}
           linter: ${{ matrix.linter }}
           package-name: |
-            depthai_bridge_v3
-            depthai_examples_v3
-            depthai_ros_msgs_v3
-            depthai_ros_v3
+            depthai_bridge
+            depthai_examples
+            depthai_ros_msgs
+            depthai_ros
 
   lint-status:
     name: Linting
@@ -125,60 +115,60 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - ros_distro: humble
+          - ros_distro: kilted
             runner: ubuntu-24.04
             arch: amd64
-            tag_suffix: '-humble'
-            latest_tag: humble-latest
+            tag_suffix: '-kilted'
+            latest_tag: kilted-latest
             build_args: |
-              ROS_DISTRO=humble
+              ROS_DISTRO=kilted
               USE_RVIZ=1
               BUILD_SEQUENTIAL=1
             push_build_args: |
-              ROS_DISTRO=humble
+              ROS_DISTRO=kilted
               USE_RVIZ=1
 
-          - ros_distro: humble
+          - ros_distro: kilted
             runner: ubuntu-24.04-arm
             arch: arm64
-            tag_suffix: '-humble-arm64'
-            latest_tag: humble-arm64-latest
+            tag_suffix: '-kilted-arm64'
+            latest_tag: kilted-arm64-latest
             build_args: |
-              ROS_DISTRO=humble
+              ROS_DISTRO=kilted
               USE_RVIZ=1
               BUILD_SEQUENTIAL=1
             push_build_args: |
-              ROS_DISTRO=humble
+              ROS_DISTRO=kilted
               USE_RVIZ=1
 
-          - ros_distro: jazzy
+          - ros_distro: lyrical
             runner: ubuntu-24.04
             arch: amd64
-            tag_suffix: '-jazzy'
-            latest_tag: jazzy-latest
+            tag_suffix: '-lyrical'
+            latest_tag: lyrical-latest
             build_args: |
-              ROS_DISTRO=jazzy
+              ROS_DISTRO=lyrical
               USE_RVIZ=1
               BUILD_SEQUENTIAL=1
             push_build_args: |
-              ROS_DISTRO=jazzy
+              ROS_DISTRO=lyrical
               USE_RVIZ=1
 
-          - ros_distro: jazzy
+          - ros_distro: lyrical
             runner: ubuntu-24.04-arm
             arch: arm64
-            tag_suffix: '-jazzy-arm64'
-            latest_tag: jazzy-arm64-latest
+            tag_suffix: '-lyrical-arm64'
+            latest_tag: lyrical-arm64-latest
             build_args: |
-              ROS_DISTRO=jazzy
+              ROS_DISTRO=lyrical
               USE_RVIZ=1
               BUILD_SEQUENTIAL=1
             push_build_args: |
-              ROS_DISTRO=jazzy
+              ROS_DISTRO=lyrical
               USE_RVIZ=1
 
     env:
-      PUSH: ${{ (github.event_name != 'pull_request') && (github.repository == 'luxonis/depthai-ros') && startsWith(github.ref, 'refs/tags/v') }}
+      PUSH: ${{ (github.event_name != 'pull_request') && (github.repository == 'luxonis/depthai-ros') && startsWith(github.ref, 'refs/tags/') }}
 
     steps:
       - name: Checkout
@@ -199,7 +189,22 @@ jobs:
       - name: Get Version
         if: env.PUSH == 'true'
         id: vars
-        run: echo "short_ref=${GITHUB_REF#refs/*/}" >> "$GITHUB_OUTPUT"
+        run: |
+          version="${GITHUB_REF#refs/tags/}"
+          version="${version#v}"
+          # Accept legacy distro-qualified Git tags as well as plain releases.
+          for distro in kilted lyrical jazzy humble; do
+            version="${version%-$distro}"
+          done
+          case "${{ matrix.ros_distro }}" in
+            jazzy|humble) version="${version%-old}-old" ;;
+          esac
+          image_tag="${version}${{ matrix.tag_suffix }}"
+          if [[ ! "$image_tag" =~ ^[0-9][a-zA-Z0-9_.-]{0,127}$ ]]; then
+            echo "::error::Release tag must contain a numeric version that produces a valid Docker tag (at most 128 characters)."
+            exit 1
+          fi
+          echo "short_ref=$version" >> "$GITHUB_OUTPUT"
 
       - name: Build
         if: env.PUSH == 'false'

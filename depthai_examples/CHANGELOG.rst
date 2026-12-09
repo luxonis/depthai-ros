@@ -2,6 +2,11 @@
 Changelog for package depthai_examples
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.5.0 (2026-12-02)
+------------------
+* Consume SDK Odometry messages in the odometry and SLAM examples so linear velocity reaches ROS conversion.
+* Support both cv_bridge header layouts across ROS distributions.
+
 3.4.0 (2026-08-18)
 ------------------
 * Bringing to parity with develop-old
@@ -26,7 +31,7 @@ Changelog for package depthai_examples
 * Update release preparation defaults for DepthAI 3.6.1.
 
 2.5.3 (2022-08-21)
------------
+------------------
 * Updated release version
 * Added upgrades to stereo node and fixed the nodelet issue (`#130 <https://github.com/luxonis/depthai-ros/issues/130>`_)
 * Contributors: Sachin, Sachin Guruswamy
