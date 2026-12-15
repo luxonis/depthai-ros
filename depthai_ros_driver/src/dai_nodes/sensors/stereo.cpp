@@ -220,38 +220,36 @@ void Stereo::setInOut(std::shared_ptr<dai::Pipeline> pipeline) {
     }
 
     if(ph->getParam<bool>("i_left_rect_enable_feature_tracker")) {
-        featureTrackerLeftR = std::make_unique<FeatureTracker>(
-            leftSensInfo.name + std::string("_rect_feature_tracker"), getROSNode(), pipeline, getDeviceName(), rsCompatibilityMode());
-        auto& in = featureTrackerLeftR->getInput();
         auto& out = neuralDepthNode ? neuralDepthNode->rectifiedLeft : stereoCamNode->rectifiedLeft;
-        const int degrees = getROSNode()->get_parameter("driver.i_output_rotation_deg").as_int();
-        if(leftRectPub) {
-            leftRectPub->linkImage(in);
-        } else if(degrees) {
-            sensor_helpers::OutputRotation rotation(pipeline, out, degrees);
-            rotation.configure(ph->getParam<int>("i_width"), ph->getParam<int>("i_height"));
-            rotation.out().link(in);
-        } else {
-            out.link(in);
-        }
+        featureTrackerLeftR = createRectTracker(pipeline, leftSensInfo.name, out, leftRectPub);
     }
-
     if(ph->getParam<bool>("i_right_rect_enable_feature_tracker")) {
-        featureTrackerRightR = std::make_unique<FeatureTracker>(
-            rightSensInfo.name + std::string("_rect_feature_tracker"), getROSNode(), pipeline, getDeviceName(), rsCompatibilityMode());
-        auto& in = featureTrackerRightR->getInput();
         auto& out = neuralDepthNode ? neuralDepthNode->rectifiedRight : stereoCamNode->rectifiedRight;
-        const int degrees = getROSNode()->get_parameter("driver.i_output_rotation_deg").as_int();
-        if(rightRectPub) {
-            rightRectPub->linkImage(in);
-        } else if(degrees) {
-            sensor_helpers::OutputRotation rotation(pipeline, out, degrees);
-            rotation.configure(ph->getParam<int>("i_width"), ph->getParam<int>("i_height"));
-            rotation.out().link(in);
-        } else {
-            out.link(in);
-        }
+        featureTrackerRightR = createRectTracker(pipeline, rightSensInfo.name, out, rightRectPub);
     }
+}
+
+std::unique_ptr<BaseNode> Stereo::createRectTracker(std::shared_ptr<dai::Pipeline> pipeline,
+                                                    const std::string& sensorName,
+                                                    dai::Node::Output& out,
+                                                    std::shared_ptr<sensor_helpers::ImagePublisher> pub) {
+    // Neural depth rectifies to the model size, whatever i_width and i_height say.
+    const auto [width, height] =
+        neuralDepthNode ? dai::node::NeuralDepth::getInputSize(ph->getModel()) : std::make_pair(ph->getParam<int>("i_width"), ph->getParam<int>("i_height"));
+    auto tracker =
+        std::make_unique<FeatureTracker>(sensorName + "_rect_feature_tracker", getROSNode(), pipeline, getDeviceName(), rsCompatibilityMode(), width, height);
+    auto& in = tracker->getInput();
+    const int degrees = getROSNode()->get_parameter("driver.i_output_rotation_deg").as_int();
+    if(pub) {
+        pub->linkImage(in);
+    } else if(degrees) {
+        sensor_helpers::OutputRotation rotation(pipeline, out, degrees);
+        rotation.configure(width, height);
+        rotation.out().link(in);
+    } else {
+        out.link(in);
+    }
+    return tracker;
 }
 
 void Stereo::setupRectQueue(std::shared_ptr<dai::Device> device,

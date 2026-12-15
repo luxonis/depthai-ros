@@ -57,14 +57,15 @@ SensorWrapper::SensorWrapper(const std::string& daiNodeName,
                                               useSensorOrientation && !ph->getParam<bool>("i_enable_feature_tracker") && !ph->getParam<bool>("i_enable_nn"));
     }
     if(ph->getParam<bool>("i_enable_feature_tracker")) {
-        featureTrackerNode = std::make_unique<FeatureTracker>(daiNodeName + std::string("_feature_tracker"), node, pipeline, deviceName, rsCompat);
+        const int width = ph->getParam<int>("i_width"), height = ph->getParam<int>("i_height");
+        featureTrackerNode =
+            std::make_unique<FeatureTracker>(daiNodeName + std::string("_feature_tracker"), node, pipeline, deviceName, rsCompat, width, height);
         const int degrees = node->get_parameter_or<int>("driver.i_output_rotation_deg", 0);
         if(!degrees && pipeline->getDefaultDevice()->getPlatform() == dai::Platform::RVC2 && sensorNode->getDefaultOut()) {
             sensorNode->link(featureTrackerNode->getInput());
         } else {
             // RVC4's camera resizer can underallocate a direct GRAY8 output.
             // Request NV12 and convert on-device before tracking instead.
-            const int width = ph->getParam<int>("i_width"), height = ph->getParam<int>("i_height");
             const bool rvc4 = pipeline->getDefaultDevice()->getPlatform() == dai::Platform::RVC4;
             auto* output =
                 sensorNode->getUnderlyingNode()->requestOutput(std::make_pair(width, height),
@@ -75,7 +76,8 @@ SensorWrapper::SensorWrapper(const std::string& daiNodeName,
             if(rvc4) {
                 auto grayscale = pipeline->create<dai::node::ImageManip>();
                 grayscale->setRunOnHost(false);
-                grayscale->setMaxOutputFrameSize(width * height);
+                // RVC4 pads rows to 128 bytes and the height to 32.
+                grayscale->setMaxOutputFrameSize((width + 127) / 128 * 128 * ((height + 31) / 32 * 32));
                 grayscale->initialConfig->setFrameType(dai::ImgFrame::Type::GRAY8);
                 output->link(grayscale->inputImage);
                 output = &grayscale->out;
