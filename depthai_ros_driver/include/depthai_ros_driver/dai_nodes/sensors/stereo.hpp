@@ -81,6 +81,10 @@ class Stereo : public BaseNode {
     void setupLeftRectQueue(std::shared_ptr<dai::Device> device);
     void setupRightRectQueue(std::shared_ptr<dai::Device> device);
     void setupRectQueue(std::shared_ptr<dai::Device> device, dai::CameraFeatures& sensorInfo, std::shared_ptr<sensor_helpers::ImagePublisher> pub, bool isLeft);
+    std::unique_ptr<BaseNode> createRectTracker(std::shared_ptr<dai::Pipeline> pipeline,
+                                                const std::string& sensorName,
+                                                dai::Node::Output& out,
+                                                std::shared_ptr<sensor_helpers::ImagePublisher> pub);
     std::shared_ptr<sensor_helpers::ImagePublisher> stereoPub, leftRectPub, rightRectPub;
     StereoNodeWrapper stereoNodeWrapper;
     std::shared_ptr<dai::node::StereoDepth> stereoCamNode;
