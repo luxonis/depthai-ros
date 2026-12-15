@@ -11,6 +11,7 @@ import pytest
 import rclpy
 import rclpy.node
 
+from depthai_ros_msgs_v3.msg import TrackedFeatures
 from sensor_msgs.msg import Image, CameraInfo
 from std_srvs.srv import Trigger
 from rcl_interfaces.msg import Parameter, ParameterValue, ParameterType
@@ -34,6 +35,7 @@ def generate_test_description():
         "stereo": {
             "i_use_neural_depth": True,
             "i_aligned": False,
+            "i_left_rect_enable_feature_tracker": True,
         },
     }
 
@@ -105,6 +107,18 @@ class TestDriverLaunch(unittest.TestCase):
         self.assertTrue(self.testHelper.setParameters(parameters))
         cb = partial(self.testSize, 768, 480)
         self.testHelper.testIncomingMessages(Image, "/oak/stereo/image_raw", cb)
+
+    @unittest.skipUnless(IS_RVC4, reason="Test not supported on RVC2")
+    def test_left_rect_features(self, proc_output):
+        # After a switch to a larger model, the tracked crop must follow the new size.
+        self.assertTrue(self.testHelper.setParameters([Parameter(
+            name="stereo.i_neural_depth_model",
+            value=ParameterValue(type=4, string_value="NEURAL_DEPTH_LARGE"))]))
+        features = []
+        self.assertTrue(self.testHelper.testIncomingMessages(
+            TrackedFeatures, "/oak/left_rect_feature_tracker/tracked_features",
+            lambda msg: features.extend(msg.features), timeout=15))
+        self.assertGreater(max((f.position.x for f in features), default=0), 768 * 0.7)
 
     @unittest.skipUnless(IS_RVC4, reason="Test not supported on RVC2")
     def test_change_neural_depth_model(self, proc_output):
