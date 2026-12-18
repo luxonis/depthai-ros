@@ -126,7 +126,7 @@ install(DIRECTORY rviz DESTINATION share/${PROJECT_NAME})
 
 ament_export_include_directories(include)
 ament_export_libraries(depthai_bridge)
-ament_export_dependencies(${dependencies})
+ament_export_dependencies(${dependencies} depthai)
 
 ament_package()
 
