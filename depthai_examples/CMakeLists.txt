@@ -22,25 +22,27 @@ endif()
 set(tiny_yolo_v4_blob_name "yolov4_tiny_coco_416x416_openvino_2021.4_6shave_bgr.blob")
 set(mobilenet_blob_name "mobilenet-ssd_openvino_2021.2_6shave.blob")
 set(deeplab_blob_name "deeplab_v3_plus_mnv2_decoder_256_openvino_2021.4.blob")
+set(model_download_dir "${CMAKE_CURRENT_BINARY_DIR}/resources")
+file(MAKE_DIRECTORY "${model_download_dir}")
 
-set(mobilenet_blob "${PROJECT_SOURCE_DIR}/resources/${mobilenet_blob_name}")
+set(mobilenet_blob "${model_download_dir}/${mobilenet_blob_name}")
 file(DOWNLOAD "https://artifacts.luxonis.com/artifactory/luxonis-depthai-data-local/network/mobilenet-ssd_openvino_2021.2_6shave.blob"
-${mobilenet_blob}
+"${mobilenet_blob}"
 TIMEOUT 60  # seconds
 EXPECTED_HASH SHA1=f0e14978b3f77a4f93b9f969cd39e58bb7aef490
 TLS_VERIFY ON)
 
-set(tiny_yolo_v4_blob "${PROJECT_SOURCE_DIR}/resources/${tiny_yolo_v4_blob_name}")
+set(tiny_yolo_v4_blob "${model_download_dir}/${tiny_yolo_v4_blob_name}")
 file(DOWNLOAD "https://artifacts.luxonis.com/artifactory/luxonis-depthai-data-local/network/tiny-yolo-v4_openvino_2021.2_6shave.blob"
-  ${tiny_yolo_v4_blob}
+  "${tiny_yolo_v4_blob}"
   TIMEOUT 60  # seconds
   EXPECTED_HASH SHA1=219d949610a5760e62a8458941e1300b81c3fe4a
   TLS_VERIFY ON)
 
-set(deeplab_blob "${PROJECT_SOURCE_DIR}/resources/${deeplab_blob_name}")
+set(deeplab_blob "${model_download_dir}/${deeplab_blob_name}")
 file(DOWNLOAD
 "https://github.com/luxonis/depthai-experiments/blob/master/gen2-deeplabv3_multiclass/models/deeplab_v3_plus_mnv2_decoder_256_openvino_2021.4.blob?raw=true"
-  ${deeplab_blob}
+  "${deeplab_blob}"
   TIMEOUT 60  # seconds
   EXPECTED_HASH SHA1=bdc2529f765f34c4799b478690fb4e32f1ad5d89
   TLS_VERIFY ON)
@@ -119,7 +121,13 @@ endif()
 
 install(DIRECTORY params DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY rviz DESTINATION share/${PROJECT_NAME})
-install(DIRECTORY resources DESTINATION share/${PROJECT_NAME})
+# Skip model copies left in the source tree by older versions.
+install(DIRECTORY resources DESTINATION share/${PROJECT_NAME} OPTIONAL
+  PATTERN "${mobilenet_blob_name}" EXCLUDE
+  PATTERN "${tiny_yolo_v4_blob_name}" EXCLUDE
+  PATTERN "${deeplab_blob_name}" EXCLUDE)
+install(FILES "${mobilenet_blob}" "${tiny_yolo_v4_blob}" "${deeplab_blob}"
+  DESTINATION share/${PROJECT_NAME}/resources)
 install(DIRECTORY launch/ DESTINATION share/${PROJECT_NAME}/launch
 FILES_MATCHING PATTERN "*.py")
 
