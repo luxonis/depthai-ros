@@ -4,5 +4,5 @@
       i_nn_type: none
     rgb:
       i_enable_feature_tracker: true
-      # RVC4 FeatureTracker requires height to be a multiple of 32.
+      # On RVC4, the driver crops a height that is not a multiple of 32.
       i_height: 384
