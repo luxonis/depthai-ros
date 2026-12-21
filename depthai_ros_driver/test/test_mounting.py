@@ -39,8 +39,6 @@ def generate_test_description():
             "stereo.i_left_rect_publish_topic": True,
             "stereo.i_right_rect_publish_topic": True,
             ("rgb.i_enable_feature_tracker" if RGB_TRACKER else "stereo.i_left_rect_enable_feature_tracker"): True,
-            "rgb.i_height": 384,
-            "stereo.i_height": 384,
             "imu.i_enable_rotation": False,
             "imu.i_enable_mag": False,
             "imu.i_acc_mode": "ACCELEROMETER_RAW",
@@ -68,8 +66,10 @@ class TestMounting(unittest.TestCase):
         messages, transforms = {}, {}
         counts = {}
         def receive(topic, message):
-            messages[topic] = message
             counts[topic] = counts.get(topic, 0) + 1
+            # RVC2 can track nothing for seconds in a plain scene.
+            if not isinstance(message, TrackedFeatures) or message.features:
+                messages[topic] = message
         subscriptions = []
         topics = {
             "rgb/image_raw": Image, "rgb/camera_info": CameraInfo,
@@ -105,7 +105,7 @@ class TestMounting(unittest.TestCase):
                     self.assertGreaterEqual(rate, MIN_IMAGE_FPS, topic)
             self.assertEqual(set(messages), set(topics))
             self.assertTrue(all(count >= 5 for count in counts.values()), counts)
-            size = (384, 640) if ANGLE % 180 else (640, 384)
+            size = (400, 640) if ANGLE % 180 else (640, 400)
             for topic, msg in messages.items():
                 if isinstance(msg, Imu):
                     self.assertFalse(msg.header.frame_id.endswith("_rotated"))
@@ -116,6 +116,8 @@ class TestMounting(unittest.TestCase):
                     tf = transforms[msg.header.frame_id]
                     self.assertEqual(tf.header.frame_id + "_rotated", tf.child_frame_id)
                 if isinstance(msg, TrackedFeatures):
+                    # The tracked crop must follow the output rotation, not cover only one end.
+                    self.assertGreater(max(f.position.y for f in msg.features), size[1] * 0.7)
                     for feature in msg.features:
                         self.assertTrue(0 <= feature.position.x < size[0])
                         self.assertTrue(0 <= feature.position.y < size[1])
