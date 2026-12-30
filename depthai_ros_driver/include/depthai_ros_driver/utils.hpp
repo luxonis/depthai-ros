@@ -10,6 +10,7 @@
 #include "depthai/pipeline/Pipeline.hpp"
 #include "depthai/pipeline/datatype/ImgFrame.hpp"
 #include "depthai/properties/VideoEncoderProperties.hpp"
+#include "rclcpp/qos.hpp"
 
 namespace dai {
 class Pipeline;
@@ -33,6 +34,8 @@ T getValFromMap(const std::string& name, const std::unordered_map<std::string, T
 }
 std::string getUpperCaseStr(const std::string& string);
 dai::PipelineAutoCalibrationMode parsePipelineAutoCalibrationMode(const std::string& mode);
+dai::ImgFrame::Type parseImageType(const std::string& type);
+rclcpp::QoS makeQos(size_t depth, const std::string& reliability);
 struct VideoEncoderConfig {
     bool enabled = false;
     int quality = 50;
@@ -76,6 +79,7 @@ struct ImgPublisherConfig {
     int maxQSize = 8;
     bool qBlocking = false;
     bool publishCompressed = false;
+    std::string qosReliability = "RELIABLE";
 };
 }  // namespace utils
 }  // namespace depthai_ros_driver

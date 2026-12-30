@@ -130,18 +130,17 @@ while True:
     }
     rclcpp::PublisherOptions pubOptions;
     pubOptions.qos_overriding_options = rclcpp::QosOverridingOptions::with_default_policies();
+    const auto qos = utils::makeQos(10, pubConfig.qosReliability);
     if(pubConfig.publishCompressed) {
         if(encConfig.profile == dai::VideoEncoderProperties::Profile::MJPEG) {
-            compressedImgPub =
-                node->create_publisher<sensor_msgs::msg::CompressedImage>(pubConfig.topicName + pubConfig.compressedTopicSuffix, rclcpp::QoS(10), pubOptions);
+            compressedImgPub = node->create_publisher<sensor_msgs::msg::CompressedImage>(pubConfig.topicName + pubConfig.compressedTopicSuffix, qos, pubOptions);
         } else {
-            ffmpegPub = node->create_publisher<ffmpeg_image_transport_msgs::msg::FFMPEGPacket>(
-                pubConfig.topicName + pubConfig.compressedTopicSuffix, rclcpp::QoS(10), pubOptions);
+            ffmpegPub =
+                node->create_publisher<ffmpeg_image_transport_msgs::msg::FFMPEGPacket>(pubConfig.topicName + pubConfig.compressedTopicSuffix, qos, pubOptions);
         }
-        infoPub =
-            node->create_publisher<sensor_msgs::msg::CameraInfo>(pubConfig.topicName + pubConfig.infoSuffix + "/camera_info", rclcpp::QoS(10), pubOptions);
+        infoPub = node->create_publisher<sensor_msgs::msg::CameraInfo>(pubConfig.topicName + pubConfig.infoSuffix + "/camera_info", qos, pubOptions);
     } else {
-        imgPubIT = image_transport::create_camera_publisher(node.get(), pubConfig.topicName + pubConfig.topicSuffix);
+        imgPubIT = image_transport::create_camera_publisher(node.get(), pubConfig.topicName + pubConfig.topicSuffix, qos.get_rmw_qos_profile());
     }
     if(!synced) {
         if(encConfig.enabled) {

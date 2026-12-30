@@ -109,7 +109,7 @@ target_link_libraries(
 
 add_library(
   ${PROJECT_NAME} SHARED
-  src/driver.cpp src/pipeline/pipeline_generator.cpp
+  src/driver.cpp src/lifecycle_driver.cpp src/pipeline/pipeline_generator.cpp
   src/pipeline/base_pipeline.cpp src/pipeline/base_types.cpp)
 
 target_link_libraries(
@@ -118,18 +118,21 @@ target_link_libraries(
   ${NN_LIB_NAME}
   ${COMMON_LIB_NAME}
   rclcpp::rclcpp
+  rclcpp_lifecycle::rclcpp_lifecycle
   depthai::core
   ${rclcpp_components_TARGETS}
   ${std_srvs_TARGETS}
   ${pluginlib_TARGETS})
 rclcpp_components_register_node(${PROJECT_NAME} PLUGIN
   "${PROJECT_NAME}::Driver" EXECUTABLE driver)
+rclcpp_components_register_node(${PROJECT_NAME} PLUGIN
+  "${PROJECT_NAME}::LifecycleDriver" EXECUTABLE driver_lifecycle)
 pluginlib_export_plugin_description_file(${PROJECT_NAME} plugins.xml)
 
 ament_export_targets(${PROJECT_NAME}Targets HAS_LIBRARY_TARGET)
 ament_export_libraries(${PROJECT_NAME})
 ament_export_dependencies(camera_info_manager cv_bridge depthai_bridge depthai
-  diagnostic_updater std_srvs)
+  diagnostic_updater rclcpp_lifecycle std_srvs)
 
 install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
 
@@ -154,6 +157,8 @@ if(BUILD_TESTING AND TEST_DEPTHAI_ROS_DRIVER)
   target_link_libraries(image_publisher_link_test ${COMMON_LIB_NAME})
   ament_add_gtest(sys_logger_test test/SysLoggerTest.cpp)
   target_link_libraries(sys_logger_test ${COMMON_LIB_NAME})
+  ament_add_gtest(phase2_test test/Phase2Test.cpp)
+  target_link_libraries(phase2_test ${PROJECT_NAME})
   ament_add_gtest(output_rotation_device_test test/OutputRotationDeviceTest.cpp TIMEOUT 180)
   target_link_libraries(output_rotation_device_test ${PROJECT_NAME})
   ament_add_gtest(driver_lifecycle_test test/DriverLifecycleTest.cpp TIMEOUT 60)

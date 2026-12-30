@@ -96,16 +96,62 @@ void Vio::setupQueues(std::shared_ptr<dai::Device> /* device */) {
     auto tfPrefix = frameId;
     rclcpp::PublisherOptions options;
     options.qos_overriding_options = rclcpp::QosOverridingOptions();
+    const auto qos = utils::makeQos(static_cast<size_t>(ph->getParam<int>(ParamNames::MAX_Q_SIZE)), ph->getParam<std::string>("i_qos_reliability"));
     odomConv = std::make_unique<depthai_bridge::TransformDataConverter>(tfPrefix, childFrameId, ph->getParam<bool>(ParamNames::GET_BASE_DEVICE_TIMESTAMP));
     odomConv->setUpdateRosBaseTimeOnToRosMsg(ph->getParam<bool>(ParamNames::UPDATE_ROS_BASE_TIME_ON_ROS_MSG));
     odomConv->setCovariance(ph->getParam<std::vector<double>>("i_covariance"));
+    const auto twistCovVec = ph->getParam<std::vector<double>>("i_twist_covariance");
+    if(twistCovVec.size() == 36) {
+        std::copy(twistCovVec.begin(), twistCovVec.end(), twistCov.begin());
+    }
 
-    odomPub = getROSNode()->create_publisher<nav_msgs::msg::Odometry>("~/" + getName() + "/odometry", ph->getParam<int>(ParamNames::MAX_Q_SIZE), options);
+    odomPub = getROSNode()->create_publisher<nav_msgs::msg::Odometry>("~/" + getName() + "/odometry", qos, options);
+    publishPose = ph->getParam<bool>("i_publish_pose");
+    if(publishPose) {
+        posePub = getROSNode()->create_publisher<geometry_msgs::msg::PoseStamped>("~/" + getName() + "/pose", qos, options);
+    }
+    publishPath = ph->getParam<bool>("i_publish_path");
+    maxPathLength = static_cast<size_t>(std::max(1, ph->getParam<int>("i_max_path_length")));
+    if(publishPath) {
+        pathMsg.header.frame_id = frameId;
+        pathPub = getROSNode()->create_publisher<nav_msgs::msg::Path>("~/" + getName() + "/path", qos, options);
+    }
+    resetOdomSrv = getROSNode()->create_service<std_srvs::srv::Trigger>(
+        "~/" + getName() + "/reset_odometry", std::bind(&Vio::resetOdometryCB, this, std::placeholders::_1, std::placeholders::_2));
+    setPoseSrv = getROSNode()->create_service<depthai_ros_msgs::srv::SetLocalTransform>(
+        "~/" + getName() + "/set_pose", std::bind(&Vio::setPoseCB, this, std::placeholders::_1, std::placeholders::_2));
     transQ->addCallback(std::bind(&Vio::transCB, this, std::placeholders::_1, std::placeholders::_2));
 }
 
 void Vio::closeQueues() {
     transQ->close();
+}
+
+void Vio::resetOdometryCB(const std_srvs::srv::Trigger::Request::SharedPtr /*req*/, std_srvs::srv::Trigger::Response::SharedPtr res) {
+    auto identity = std::make_shared<dai::TransformData>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0);
+    vioNode->setLocalTransform(identity);
+    {
+        std::lock_guard<std::mutex> lock(pathMutex);
+        pathMsg.poses.clear();
+    }
+    res->success = true;
+    res->message = "VIO local transform reset to identity and path cleared";
+}
+
+void Vio::setPoseCB(const depthai_ros_msgs::srv::SetLocalTransform::Request::SharedPtr req, depthai_ros_msgs::srv::SetLocalTransform::Response::SharedPtr res) {
+    auto transform = std::make_shared<dai::TransformData>(req->local_transform.position.x,
+                                                          req->local_transform.position.y,
+                                                          req->local_transform.position.z,
+                                                          req->local_transform.orientation.x,
+                                                          req->local_transform.orientation.y,
+                                                          req->local_transform.orientation.z,
+                                                          req->local_transform.orientation.w);
+    vioNode->setLocalTransform(transform);
+    {
+        std::lock_guard<std::mutex> lock(pathMutex);
+        pathMsg.poses.clear();
+    }
+    res->success = true;
 }
 
 void Vio::transCB(const std::string& /*name*/, const std::shared_ptr<dai::ADatatype>& data) {
@@ -117,7 +163,25 @@ void Vio::transCB(const std::string& /*name*/, const std::shared_ptr<dai::ADatat
         if(currMsg.header.stamp.sec == 0 && currMsg.header.stamp.nanosec == 0) {
             currMsg.header.stamp = getROSNode()->get_clock()->now();
         }
+        currMsg.twist.covariance = twistCov;
         odomPub->publish(currMsg);
+        if(publishPose || publishPath) {
+            geometry_msgs::msg::PoseStamped poseMsg;
+            poseMsg.header = currMsg.header;
+            poseMsg.pose = currMsg.pose.pose;
+            if(publishPose && posePub) {
+                posePub->publish(poseMsg);
+            }
+            if(publishPath && pathPub) {
+                std::lock_guard<std::mutex> lock(pathMutex);
+                pathMsg.header = currMsg.header;
+                pathMsg.poses.push_back(poseMsg);
+                if(pathMsg.poses.size() > maxPathLength) {
+                    pathMsg.poses.erase(pathMsg.poses.begin());
+                }
+                pathPub->publish(pathMsg);
+            }
+        }
         if(publishTf) {
             geometry_msgs::msg::TransformStamped transformMsg;
             transformMsg.header.stamp = currMsg.header.stamp;

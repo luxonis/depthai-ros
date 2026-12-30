@@ -26,11 +26,17 @@ using Trigger = std_srvs::srv::Trigger;
 class Driver : public rclcpp::Node {
    public:
     explicit Driver(const rclcpp::NodeOptions& options);
+    Driver(const rclcpp::NodeOptions& options, bool autoStart);
     ~Driver();
     /**
      * @brief Creates the pipeline and starts the device. Also sets up parameter callback and services.
      */
     void onConfigure();
+    bool start();
+    void stop();
+    bool isRunning() const {
+        return camRunning.load();
+    }
 
    private:
     // Driver-owned helpers borrow this handle. stop() joins their callbacks
@@ -77,14 +83,6 @@ class Driver : public rclcpp::Node {
     std::unique_ptr<param_handlers::DriverParamHandler> ph;
     rclcpp::Service<Trigger>::SharedPtr startSrv, stopSrv, savePipelineSrv, saveCalibSrv;
     rclcpp::Subscription<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr diagSub;
-    /*
-     * Closes all the queues, clears the configured BaseNodes, stops the pipeline and resets the device.
-     */
-    void stop();
-    /*
-     * Runs onConfigure();
-     */
-    bool start();
     void restart();
     void diagCB(const diagnostic_msgs::msg::DiagnosticArray::SharedPtr msg);
 

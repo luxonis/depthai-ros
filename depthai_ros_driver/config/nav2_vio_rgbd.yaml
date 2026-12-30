@@ -1,0 +1,41 @@
+# Reference Nav2 + VIO + RGBD configuration for OAK / OAK-4 robots.
+# Publishes odometry + TF (odom -> oak_parent_frame), PoseStamped, Path,
+# aligned RGB-D images, PointCloud2, IMU, and RVC2/RVC4 diagnostics.
+/**:
+  ros__parameters:
+    driver:
+      i_enable_ir: true
+      i_publish_tf_from_calibration: true
+    pipeline_gen:
+      i_pipeline_type: RGBD
+      i_nn_type: none
+      i_enable_diagnostics: true
+      i_enable_imu: true
+      i_enable_vio: true
+      i_enable_rgbd: true
+    rgb:
+      i_width: 640
+      i_height: 400
+      i_fps: 30.0
+      i_synced: true
+      i_qos_reliability: SENSOR_DATA
+    stereo:
+      i_width: 640
+      i_height: 400
+      i_fps: 30.0
+      i_depth_preset: ROBOTICS
+      i_align_depth: true
+      i_synced: true
+    imu:
+      i_batch_report_threshold: 1
+      i_max_batch_reports: 10
+      i_enable_rotation: false
+    vio:
+      i_fps: 60.0
+      i_publish_tf: true
+      i_publish_pose: true
+      i_publish_path: true
+      i_max_path_length: 1000
+      i_frame_id: odom
+      i_child_frame_id: oak_parent_frame
+      i_qos_reliability: RELIABLE

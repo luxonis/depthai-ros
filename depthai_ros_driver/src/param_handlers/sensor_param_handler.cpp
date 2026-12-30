@@ -47,6 +47,8 @@ void SensorParamHandler::declareCommonParams(dai::CameraBoardSocket socket) {
     declareAndLogParam<bool>(ParamNames::REVERSE_STEREO_SOCKET_ORDER, false);
     declareAndLogParam<bool>(ParamNames::SYNCED, false);
     declareAndLogParam<bool>(ParamNames::PUBLISH_COMPRESSED, false);
+    declareAndLogParam<std::string>("i_image_type", "NV12");
+    declareAndLogParam<std::string>("i_qos_reliability", "RELIABLE");
 }
 void SensorParamHandler::declareParams(std::shared_ptr<dai::node::Camera> cam, bool publish) {
     declareAndLogParam<bool>(ParamNames::PUBLISH_TOPIC, publish);

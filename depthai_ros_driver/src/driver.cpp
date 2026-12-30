@@ -18,10 +18,12 @@
 
 namespace depthai_ros_driver {
 
-Driver::Driver(const rclcpp::NodeOptions& options) : rclcpp::Node("driver", options) {
+Driver::Driver(const rclcpp::NodeOptions& options) : Driver(options, true) {}
+
+Driver::Driver(const rclcpp::NodeOptions& options, bool autoStart) : rclcpp::Node("driver", options) {
     //  Since we cannot use shared_from this before the object is initialized, we need to use a timer to start the device.
     // to prevent starting multiple times when not using static executor
-    if(!starting) {
+    if(autoStart && !starting) {
         startTimer = this->create_wall_timer(std::chrono::seconds(1), [this]() {
             startTimer->cancel();
             // A component may be unloaded before its ROS context shuts down.

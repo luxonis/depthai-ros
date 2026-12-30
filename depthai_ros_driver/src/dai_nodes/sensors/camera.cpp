@@ -64,7 +64,7 @@ void Camera::setInOut(std::shared_ptr<dai::Pipeline> pipeline) {
     auto width = ph->getParam<int>(ParamNames::WIDTH);
     auto height = ph->getParam<int>(ParamNames::HEIGHT);
     auto fps = ph->getParam<float>(ParamNames::FPS);
-    dai::ImgFrame::Type type = dai::ImgFrame::Type::NV12;
+    dai::ImgFrame::Type type = utils::parseImageType(ph->getParam<std::string>("i_image_type"));
     if(camNode->getDevice()->getPlatform() == dai::Platform::RVC2 && getROSNode()->get_parameter_or<int>("driver.i_output_rotation_deg", 0)) {
         camNode->setIspNumFramesPool(8);
         camNode->setOutputsNumFramesPool(8);
@@ -128,6 +128,7 @@ void Camera::setupQueues(std::shared_ptr<dai::Device> device) {
         pubConfig.height = ph->getParam<int>(ParamNames::HEIGHT);
         pubConfig.maxQSize = ph->getParam<int>(ParamNames::MAX_Q_SIZE);
         pubConfig.publishCompressed = ph->getParam<bool>(ParamNames::PUBLISH_COMPRESSED);
+        pubConfig.qosReliability = ph->getParam<std::string>("i_qos_reliability");
 
         rgbPub->setup(device, convConfig, pubConfig);
     }
