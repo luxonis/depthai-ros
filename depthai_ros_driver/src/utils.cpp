@@ -34,6 +34,33 @@ dai::ImgFrame::Type parseImageType(const std::string& type) {
     throw std::invalid_argument("Invalid image type '" + type + "'. Valid values are NV12, BGR888i/BGR8, RGB888i/RGB8, GRAY8/MONO8.");
 }
 
+dai::TrackerType parseTrackerType(const std::string& type) {
+    const auto normalized = getUpperCaseStr(type);
+    if(normalized == "SHORT_TERM_IMAGELESS") return dai::TrackerType::SHORT_TERM_IMAGELESS;
+    if(normalized == "SHORT_TERM_KCF") return dai::TrackerType::SHORT_TERM_KCF;
+    if(normalized == "ZERO_TERM_IMAGELESS") return dai::TrackerType::ZERO_TERM_IMAGELESS;
+    if(normalized == "ZERO_TERM_COLOR_HISTOGRAM") return dai::TrackerType::ZERO_TERM_COLOR_HISTOGRAM;
+    throw std::invalid_argument("Invalid tracker type '" + type
+                                + "'. Valid values are SHORT_TERM_IMAGELESS, SHORT_TERM_KCF, ZERO_TERM_IMAGELESS, ZERO_TERM_COLOR_HISTOGRAM.");
+}
+
+dai::TrackerIdAssignmentPolicy parseTrackerIdAssignmentPolicy(const std::string& policy) {
+    const auto normalized = getUpperCaseStr(policy);
+    if(normalized == "UNIQUE_ID") return dai::TrackerIdAssignmentPolicy::UNIQUE_ID;
+    if(normalized == "SMALLEST_ID") return dai::TrackerIdAssignmentPolicy::SMALLEST_ID;
+    throw std::invalid_argument("Invalid tracker ID assignment policy '" + policy + "'. Valid values are UNIQUE_ID, SMALLEST_ID.");
+}
+
+dai::AprilTagConfig::Family parseAprilTagFamily(const std::string& family) {
+    const auto normalized = getUpperCaseStr(family);
+    if(normalized == "TAG_36H11") return dai::AprilTagConfig::Family::TAG_36H11;
+    if(normalized == "TAG_25H9") return dai::AprilTagConfig::Family::TAG_25H9;
+    if(normalized == "TAG_16H5") return dai::AprilTagConfig::Family::TAG_16H5;
+    if(normalized == "TAG_CIR21H7") return dai::AprilTagConfig::Family::TAG_CIR21H7;
+    if(normalized == "TAG_STAND41H12") return dai::AprilTagConfig::Family::TAG_STAND41H12;
+    throw std::invalid_argument("Invalid AprilTag family '" + family + "'. Valid values are TAG_36H11, TAG_25H9, TAG_16H5, TAG_CIR21H7, TAG_STAND41H12.");
+}
+
 rclcpp::QoS makeQos(size_t depth, const std::string& reliability) {
     const auto normalized = getUpperCaseStr(reliability);
     if(normalized == "SENSOR_DATA") {

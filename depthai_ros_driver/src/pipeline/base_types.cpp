@@ -7,6 +7,7 @@
 #include "depthai_ros_driver/dai_nodes/base_node.hpp"
 #include "depthai_ros_driver/dai_nodes/nn/nn_wrapper.hpp"
 #include "depthai_ros_driver/dai_nodes/nn/spatial_nn_wrapper.hpp"
+#include "depthai_ros_driver/dai_nodes/sensors/apriltag.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/imu.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/rgbd.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/sensor_helpers.hpp"
@@ -41,6 +42,9 @@ std::vector<std::unique_ptr<dai_nodes::BaseNode>> RGB::createPipeline(std::share
                                                           true,
                                                           utils::getUpperCaseStr(nnType) == "NONE");
     addNnNode(daiNodes, node, pipeline, deviceName, rsCompat, *rgb, nnType);
+    if(ph->getParam<bool>("i_enable_apriltag")) {
+        daiNodes.push_back(std::make_unique<dai_nodes::AprilTag>("apriltag", node, pipeline, deviceName, rsCompat, *rgb));
+    }
     daiNodes.push_back(std::move(rgb));
     if(checkForImu(ph, device, node->get_logger())) {
         auto imu = std::make_unique<dai_nodes::Imu>("imu", node, pipeline, device, rsCompat);
@@ -66,6 +70,9 @@ std::vector<std::unique_ptr<dai_nodes::BaseNode>> RGBD::createPipeline(std::shar
 
     addNnNode(daiNodes, node, pipeline, deviceName, rsCompat, *rgb, *stereo, nnType);
     addRgbdNode(daiNodes, node, device, pipeline, ph, rsCompat, *rgb, *stereo);
+    if(ph->getParam<bool>("i_enable_apriltag")) {
+        daiNodes.push_back(std::make_unique<dai_nodes::AprilTag>("apriltag", node, pipeline, deviceName, rsCompat, *rgb));
+    }
     if(checkForImu(ph, device, node->get_logger())) {
         auto imu = std::make_unique<dai_nodes::Imu>("imu", node, pipeline, device, rsCompat);
         if(ph->getParam<bool>("i_enable_vio")) {

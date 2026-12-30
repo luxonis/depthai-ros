@@ -8,7 +8,9 @@
 #include "depthai/common/CameraBoardSocket.hpp"
 #include "depthai/common/CameraExposureOffset.hpp"
 #include "depthai/pipeline/Pipeline.hpp"
+#include "depthai/pipeline/datatype/AprilTagConfig.hpp"
 #include "depthai/pipeline/datatype/ImgFrame.hpp"
+#include "depthai/properties/ObjectTrackerProperties.hpp"
 #include "depthai/properties/VideoEncoderProperties.hpp"
 #include "rclcpp/qos.hpp"
 
@@ -35,6 +37,9 @@ T getValFromMap(const std::string& name, const std::unordered_map<std::string, T
 std::string getUpperCaseStr(const std::string& string);
 dai::PipelineAutoCalibrationMode parsePipelineAutoCalibrationMode(const std::string& mode);
 dai::ImgFrame::Type parseImageType(const std::string& type);
+dai::TrackerType parseTrackerType(const std::string& type);
+dai::TrackerIdAssignmentPolicy parseTrackerIdAssignmentPolicy(const std::string& policy);
+dai::AprilTagConfig::Family parseAprilTagFamily(const std::string& family);
 rclcpp::QoS makeQos(size_t depth, const std::string& reliability);
 struct VideoEncoderConfig {
     bool enabled = false;

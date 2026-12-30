@@ -64,6 +64,7 @@ target_link_libraries(
 set(SENSOR_LIB_NAME ${PROJECT_NAME}_sensor_nodes)
 add_library(
   ${SENSOR_LIB_NAME} SHARED
+  src/dai_nodes/sensors/apriltag.cpp
   src/dai_nodes/sensors/imu.cpp
   src/dai_nodes/sensors/camera.cpp
   src/dai_nodes/sensors/feature_tracker.cpp
@@ -94,6 +95,7 @@ target_link_libraries(
   ${nav_msgs_TARGETS}
   ${std_msgs_TARGETS}
   ${std_srvs_TARGETS}
+  ${vision_msgs_TARGETS}
   tf2_ros::tf2_ros)
 
 set(NN_LIB_NAME ${PROJECT_NAME}_nn_nodes)
@@ -105,7 +107,7 @@ add_library(
 target_link_libraries(
   ${NN_LIB_NAME}
   PUBLIC ${COMMON_LIB_NAME} depthai::core depthai_bridge::depthai_bridge
-  rclcpp::rclcpp ${vision_msgs_TARGETS})
+  rclcpp::rclcpp ${vision_msgs_TARGETS} ${depthai_ros_msgs_TARGETS})
 
 add_library(
   ${PROJECT_NAME} SHARED
@@ -159,6 +161,8 @@ if(BUILD_TESTING AND TEST_DEPTHAI_ROS_DRIVER)
   target_link_libraries(sys_logger_test ${COMMON_LIB_NAME})
   ament_add_gtest(phase2_test test/Phase2Test.cpp)
   target_link_libraries(phase2_test ${PROJECT_NAME})
+  ament_add_gtest(phase3_test test/Phase3Test.cpp)
+  target_link_libraries(phase3_test ${PROJECT_NAME})
   ament_add_gtest(output_rotation_device_test test/OutputRotationDeviceTest.cpp TIMEOUT 180)
   target_link_libraries(output_rotation_device_test ${PROJECT_NAME})
   ament_add_gtest(driver_lifecycle_test test/DriverLifecycleTest.cpp TIMEOUT 60)
