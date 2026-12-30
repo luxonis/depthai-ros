@@ -98,6 +98,7 @@ class ImagePublisher {
     /// Link encoded packets when an encoder is configured, otherwise unencoded images.
     void linkEncoded(dai::Node::Input& in);
     std::string getQueueName();
+    bool shouldPublish() const;
     void publish(const std::shared_ptr<dai::ADatatype>& data);
     void publish(std::shared_ptr<Image> img);
     void publish(std::shared_ptr<Image> img, rclcpp::Time timestamp);

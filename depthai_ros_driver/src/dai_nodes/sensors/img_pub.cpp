@@ -332,7 +332,19 @@ std::shared_ptr<Image> ImagePublisher::convertData(const std::shared_ptr<dai::AD
     img->info = std::move(infoMsg);
     return img;
 }
+bool ImagePublisher::shouldPublish() const {
+    if(!pubConfig.lazyPub) return true;
+    if(pubConfig.publishCompressed) {
+        if(encConfig.profile == dai::VideoEncoderProperties::Profile::MJPEG) {
+            return (compressedImgPub && compressedImgPub->get_subscription_count() > 0) || (infoPub && infoPub->get_subscription_count() > 0);
+        }
+        return (ffmpegPub && ffmpegPub->get_subscription_count() > 0) || (infoPub && infoPub->get_subscription_count() > 0);
+    }
+    return imgPubIT.getNumSubscribers() > 0;
+}
+
 void ImagePublisher::publish(std::shared_ptr<Image> img) {
+    if(!shouldPublish()) return;
     if(pubConfig.publishCompressed) {
         if(encConfig.profile == dai::VideoEncoderProperties::Profile::MJPEG) {
             compressedImgPub->publish(std::move(img->compressedImg));
@@ -341,12 +353,10 @@ void ImagePublisher::publish(std::shared_ptr<Image> img) {
         }
         infoPub->publish(std::move(img->info));
     } else {
-        if(!pubConfig.lazyPub || imgPubIT.getNumSubscribers() > 0) {
-            if(ipcEnabled) {
-                imgPubIT.publish(std::move(img->image), std::move(img->info));
-            } else {
-                imgPubIT.publish(*img->image, *img->info);
-            }
+        if(ipcEnabled) {
+            imgPubIT.publish(std::move(img->image), std::move(img->info));
+        } else {
+            imgPubIT.publish(*img->image, *img->info);
         }
     }
 }
@@ -365,7 +375,7 @@ void ImagePublisher::publish(std::shared_ptr<Image> img, rclcpp::Time timestamp)
 }
 
 void ImagePublisher::publish(const std::shared_ptr<dai::ADatatype>& data) {
-    if(rclcpp::ok()) {
+    if(rclcpp::ok() && shouldPublish()) {
         try {
             auto img = convertData(data);
             publish(img);

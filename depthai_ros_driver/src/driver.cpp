@@ -363,45 +363,51 @@ bool Driver::startDevice() {
             } else {
                 std::vector<dai::DeviceInfo> availableDevices = dai::Device::getAllAvailableDevices();
                 if(!rclcpp::ok(context)) return false;
-                if(availableDevices.size() == 0) {
-                    // autodiscovery might not work so try connecting via IP directly if set
-                    if(!ip.empty()) {
-                        dai::DeviceInfo info(ip);
-                        RCLCPP_INFO(this->get_logger(), "No devices detected by autodiscovery, trying to connect to device via IP: %s", ip.c_str());
-                        availableDevices.push_back(info);
-                    } else {
-                        throw std::runtime_error("No devices detected!");
-                    }
+                if(availableDevices.empty() && ip.empty()) {
+                    throw std::runtime_error("No devices detected!");
                 }
+                auto canConnectState = [](XLinkDeviceState_t state) {
+                    return state == X_LINK_ANY_STATE || state == X_LINK_UNBOOTED || state == X_LINK_BOOTLOADER || state == X_LINK_GATE;
+                };
                 dai::UsbSpeed speed = ph->getUSBSpeed();
                 for(const auto& info : availableDevices) {
                     if(!deviceId.empty() && info.getDeviceId() == deviceId) {
                         RCLCPP_INFO(get_logger(), "Connecting to the device using ID: %s", deviceId.c_str());
-                        if(info.state == X_LINK_UNBOOTED || info.state == X_LINK_BOOTLOADER || info.state == X_LINK_GATE) {
+                        if(canConnectState(info.state)) {
                             device = std::make_shared<dai::Device>(info, speed);
                             connected = true;
+                            break;
                         } else if(info.state == X_LINK_BOOTED || info.state == X_LINK_GATE_BOOTED) {
                             throw std::runtime_error("Device is already booted in different process.");
                         }
                     } else if(!ip.empty() && info.name == ip) {
                         RCLCPP_INFO(get_logger(), "Connecting to the device using ip: %s", ip.c_str());
-                        if(info.state == X_LINK_UNBOOTED || info.state == X_LINK_BOOTLOADER || info.state == X_LINK_GATE) {
+                        if(canConnectState(info.state)) {
                             device = std::make_shared<dai::Device>(info);
                             connected = true;
+                            break;
                         } else if(info.state == X_LINK_BOOTED || info.state == X_LINK_GATE_BOOTED) {
                             throw std::runtime_error("Device is already booted in different process...");
                         }
                     } else if(!usb_id.empty() && info.name == usb_id) {
                         RCLCPP_INFO(get_logger(), "Connecting to the device using USB ID: %s", usb_id.c_str());
-                        if(info.state == X_LINK_UNBOOTED || info.state == X_LINK_BOOTLOADER || info.state == X_LINK_GATE) {
+                        if(canConnectState(info.state)) {
                             device = std::make_shared<dai::Device>(info, speed);
                             connected = true;
+                            break;
                         } else if(info.state == X_LINK_BOOTED || info.state == X_LINK_GATE_BOOTED) {
                             throw std::runtime_error("Device is already booted in different process.");
                         }
                     } else {
                         RCLCPP_INFO(get_logger(), "Ignoring device info: ID: %s, Name: %s", info.getDeviceId().c_str(), info.name.c_str());
                     }
+                }
+                // Autodiscovery can miss PoE/RVC4 devices or see only other local devices; fall back to direct IP.
+                if(!connected && !ip.empty()) {
+                    dai::DeviceInfo info(ip);
+                    RCLCPP_INFO(this->get_logger(), "Device %s not found by autodiscovery, trying direct IP connection.", ip.c_str());
+                    device = std::make_shared<dai::Device>(info);
+                    connected = true;
                 }
             }
         } catch(const std::runtime_error& e) {
