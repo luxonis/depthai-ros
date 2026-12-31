@@ -10,7 +10,7 @@ import unittest
 WORKFLOW = Path(__file__).resolve().parents[1] / '.github/workflows/main.workflow.yml'
 STEP = WORKFLOW.read_text().split('      - name: Get Version\n', 1)[1]
 SCRIPT = textwrap.dedent(STEP.split('        run: |\n', 1)[1].split('\n      - name:', 1)[0])
-MATRIX = [('kilted', '-kilted'), ('kilted', '-kilted-arm64'),
+MATRIX = [('humble', '-humble'), ('humble', '-humble-arm64'), ('jazzy', '-jazzy'), ('jazzy', '-jazzy-arm64'),
           ('lyrical', '-lyrical'), ('lyrical', '-lyrical-arm64')]
 
 
