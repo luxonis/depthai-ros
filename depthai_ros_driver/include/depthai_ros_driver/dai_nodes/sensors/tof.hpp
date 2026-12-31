@@ -12,7 +12,7 @@ class DataInputQueue;
 class ADatatype;
 namespace node {
 class ToF;
-class ImageAlign;
+class Align;
 }  // namespace node
 }  // namespace dai
 
@@ -54,7 +54,7 @@ class ToF : public BaseNode {
    private:
     std::shared_ptr<sensor_helpers::ImagePublisher> tofPub;
     std::shared_ptr<dai::node::ToF> tofNode;
-    std::shared_ptr<dai::node::ImageAlign> alignNode;
+    std::shared_ptr<dai::node::Align> alignNode;
     std::unique_ptr<param_handlers::ToFParamHandler> ph;
     dai::CameraBoardSocket boardSocket;
     dai::CameraBoardSocket alignedSocket;

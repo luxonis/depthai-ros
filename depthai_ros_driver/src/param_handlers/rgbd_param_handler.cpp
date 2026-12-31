@@ -14,6 +14,7 @@ void RGBDParamHandler::declareParams(std::shared_ptr<dai::node::RGBD> rgbd, dai:
     declareAndLogParam<bool>(ParamNames::PUBLISH_TOPIC, true);
     declareAndLogParam<int>(ParamNames::BOARD_SOCKET_ID, static_cast<int>(socket));
     declareAndLogParam<int>(ParamNames::MAX_Q_SIZE, 2);
+    declareAndLogParam<std::string>("i_qos_reliability", "RELIABLE");
     declareAndLogParam<bool>(ParamNames::GET_BASE_DEVICE_TIMESTAMP, false);
     declareAndLogParam<bool>(ParamNames::UPDATE_ROS_BASE_TIME_ON_ROS_MSG, false);
     int threadNum = declareAndLogParam<int>("i_num_threads", 1);

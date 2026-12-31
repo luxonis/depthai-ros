@@ -20,6 +20,11 @@ NNParamHandler::NNParamHandler(
     };
     declareAndLogParam<int>(ParamNames::BOARD_SOCKET_ID, static_cast<int>(socket));
     declareAndLogParam<int>(ParamNames::MAX_Q_SIZE, 8);
+    declareAndLogParam<bool>("i_enable_object_tracker", false);
+    declareAndLogParam<std::string>("i_tracker_type", "ZERO_TERM_COLOR_HISTOGRAM");
+    declareAndLogParam<std::string>("i_tracker_id_assignment_policy", "UNIQUE_ID");
+    declareAndLogParam<std::vector<int64_t>>("i_tracker_labels_to_track", std::vector<int64_t>{});
+    declareAndLogParam<float>("i_tracker_threshold", 0.0f);
 }
 NNParamHandler::~NNParamHandler() = default;
 nn::NNFamily NNParamHandler::getNNFamily() {

@@ -5,8 +5,8 @@
 #include "depthai/device/Device.hpp"
 #include "depthai/pipeline/MessageQueue.hpp"
 #include "depthai/pipeline/Pipeline.hpp"
+#include "depthai/pipeline/node/Align.hpp"
 #include "depthai/pipeline/node/Camera.hpp"
-#include "depthai/pipeline/node/ImageAlign.hpp"
 #include "depthai/pipeline/node/MessageDemux.hpp"
 #include "depthai/pipeline/node/host/RGBD.hpp"
 #include "depthai_bridge/PointCloudConverter.hpp"
@@ -56,7 +56,7 @@ RGBD::RGBD(const std::string& daiNodeName,
     out->link(getInput(static_cast<int>(link_types::RGBDLinkType::rgb)));
     if(platform == dai::Platform::RVC4) {
         if(!aligned) {
-            align = pipeline->create<dai::node::ImageAlign>();
+            align = pipeline->create<dai::node::Align>();
             align->setRunOnHost(ph->getParam<bool>("i_run_align_on_host"));
             stereo->depth.link(align->input);
             out->link(align->inputAlignTo);
@@ -100,7 +100,7 @@ RGBD::RGBD(const std::string& daiNodeName,
                                      true);
     out->link(getInput(static_cast<int>(link_types::RGBDLinkType::rgb)));
     if(!aligned) {
-        align = pipeline->create<dai::node::ImageAlign>();
+        align = pipeline->create<dai::node::Align>();
         align->setRunOnHost(ph->getParam<bool>("i_run_align_on_host"));
         tof->depth.link(align->input);
         out->link(align->inputAlignTo);
@@ -158,7 +158,8 @@ void RGBD::setupQueues(std::shared_ptr<dai::Device> /* device */) {
     pclConv->setUpdateRosBaseTimeOnToRosMsg(ph->getParam<bool>(ParamNames::UPDATE_ROS_BASE_TIME_ON_ROS_MSG));
     pclConv->setDepthUnit(dai::StereoDepthConfig::AlgorithmControl::DepthUnit::METER);
 
-    pclPub = getROSNode()->create_publisher<sensor_msgs::msg::PointCloud2>("~/" + getName() + "/points", ph->getParam<int>(ParamNames::MAX_Q_SIZE), options);
+    const auto qos = utils::makeQos(static_cast<size_t>(ph->getParam<int>(ParamNames::MAX_Q_SIZE)), ph->getParam<std::string>("i_qos_reliability"));
+    pclPub = getROSNode()->create_publisher<sensor_msgs::msg::PointCloud2>("~/" + getName() + "/points", qos, options);
     cbID = pclQ->addCallback(std::bind(&RGBD::pclCB, this, std::placeholders::_1, std::placeholders::_2));
 }
 

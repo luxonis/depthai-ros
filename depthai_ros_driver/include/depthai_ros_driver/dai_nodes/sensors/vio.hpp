@@ -1,8 +1,15 @@
 #pragma once
 
+#include <array>
+#include <mutex>
+
 #include "depthai_ros_driver/dai_nodes/base_node.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/sensor_helpers.hpp"
+#include "depthai_ros_msgs/srv/set_local_transform.hpp"
+#include "geometry_msgs/msg/pose_stamped.hpp"
 #include "nav_msgs/msg/odometry.hpp"
+#include "nav_msgs/msg/path.hpp"
+#include "std_srvs/srv/trigger.hpp"
 
 namespace dai {
 class Pipeline;
@@ -65,13 +72,25 @@ class Vio : public BaseNode {
    private:
     std::unique_ptr<depthai_bridge::TransformDataConverter> odomConv;
     void transCB(const std::string& name, const std::shared_ptr<dai::ADatatype>& data);
+    void resetOdometryCB(const std_srvs::srv::Trigger::Request::SharedPtr req, std_srvs::srv::Trigger::Response::SharedPtr res);
+    void setPoseCB(const depthai_ros_msgs::srv::SetLocalTransform::Request::SharedPtr req, depthai_ros_msgs::srv::SetLocalTransform::Response::SharedPtr res);
     rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odomPub;
+    rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr posePub;
+    rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr pathPub;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr resetOdomSrv;
+    rclcpp::Service<depthai_ros_msgs::srv::SetLocalTransform>::SharedPtr setPoseSrv;
     std::shared_ptr<dai::node::BasaltVIO> vioNode;
     std::unique_ptr<param_handlers::VioParamHandler> ph;
     std::shared_ptr<dai::MessageQueue> transQ;
     std::shared_ptr<tf2_ros::TransformBroadcaster> tfBr;
     std::string frameId, childFrameId;
-    bool publishTf;
+    bool publishTf = true;
+    bool publishPose = false;
+    bool publishPath = false;
+    size_t maxPathLength = 1000;
+    std::array<double, 36> twistCov{};
+    std::mutex pathMutex;
+    nav_msgs::msg::Path pathMsg;
     dai::CameraBoardSocket socket;
 };
 

@@ -40,7 +40,7 @@ add_library(
   src/param_handlers/feature_tracker_param_handler.cpp
   src/param_handlers/rgbd_param_handler.cpp
   src/param_handlers/vio_param_handler.cpp
-  # src/param_handlers/slam_param_handler.cpp
+  # src/param_handlers/slam_param_handler.cpp (requires depthai built with RTABMAP support)
   src/param_handlers/stereo_param_handler.cpp
   src/param_handlers/thermal_param_handler.cpp
   src/param_handlers/tof_param_handler.cpp
@@ -64,6 +64,7 @@ target_link_libraries(
 set(SENSOR_LIB_NAME ${PROJECT_NAME}_sensor_nodes)
 add_library(
   ${SENSOR_LIB_NAME} SHARED
+  src/dai_nodes/sensors/apriltag.cpp
   src/dai_nodes/sensors/imu.cpp
   src/dai_nodes/sensors/camera.cpp
   src/dai_nodes/sensors/feature_tracker.cpp
@@ -72,7 +73,7 @@ add_library(
   src/dai_nodes/sensors/thermal.cpp
   src/dai_nodes/sensors/rgbd.cpp
   src/dai_nodes/sensors/vio.cpp
-  # src/dai_nodes/sensors/slam.cpp
+  # src/dai_nodes/sensors/slam.cpp (requires depthai built with RTABMAP support)
   src/dai_nodes/sensors/tof.cpp
   src/dai_nodes/sensors/sync.cpp)
 
@@ -94,6 +95,7 @@ target_link_libraries(
   ${nav_msgs_TARGETS}
   ${std_msgs_TARGETS}
   ${std_srvs_TARGETS}
+  ${vision_msgs_TARGETS}
   tf2_ros::tf2_ros)
 
 set(NN_LIB_NAME ${PROJECT_NAME}_nn_nodes)
@@ -105,11 +107,11 @@ add_library(
 target_link_libraries(
   ${NN_LIB_NAME}
   PUBLIC ${COMMON_LIB_NAME} depthai::core depthai_bridge::depthai_bridge
-  rclcpp::rclcpp ${vision_msgs_TARGETS})
+  rclcpp::rclcpp ${vision_msgs_TARGETS} ${depthai_ros_msgs_TARGETS})
 
 add_library(
   ${PROJECT_NAME} SHARED
-  src/driver.cpp src/pipeline/pipeline_generator.cpp
+  src/driver.cpp src/lifecycle_driver.cpp src/pipeline/pipeline_generator.cpp
   src/pipeline/base_pipeline.cpp src/pipeline/base_types.cpp)
 
 target_link_libraries(
@@ -118,18 +120,21 @@ target_link_libraries(
   ${NN_LIB_NAME}
   ${COMMON_LIB_NAME}
   rclcpp::rclcpp
+  rclcpp_lifecycle::rclcpp_lifecycle
   depthai::core
   ${rclcpp_components_TARGETS}
   ${std_srvs_TARGETS}
   ${pluginlib_TARGETS})
 rclcpp_components_register_node(${PROJECT_NAME} PLUGIN
   "${PROJECT_NAME}::Driver" EXECUTABLE driver)
+rclcpp_components_register_node(${PROJECT_NAME} PLUGIN
+  "${PROJECT_NAME}::LifecycleDriver" EXECUTABLE driver_lifecycle)
 pluginlib_export_plugin_description_file(${PROJECT_NAME} plugins.xml)
 
 ament_export_targets(${PROJECT_NAME}Targets HAS_LIBRARY_TARGET)
 ament_export_libraries(${PROJECT_NAME})
 ament_export_dependencies(camera_info_manager cv_bridge depthai_bridge depthai
-  diagnostic_updater std_srvs)
+  diagnostic_updater rclcpp_lifecycle std_srvs)
 
 install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
 
@@ -152,6 +157,14 @@ if(BUILD_TESTING AND TEST_DEPTHAI_ROS_DRIVER)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(image_publisher_link_test test/ImagePublisherLinkTest.cpp)
   target_link_libraries(image_publisher_link_test ${COMMON_LIB_NAME})
+  ament_add_gtest(sys_logger_test test/SysLoggerTest.cpp)
+  target_link_libraries(sys_logger_test ${COMMON_LIB_NAME})
+  ament_add_gtest(phase2_test test/Phase2Test.cpp)
+  target_link_libraries(phase2_test ${PROJECT_NAME})
+  ament_add_gtest(phase3_test test/Phase3Test.cpp)
+  target_link_libraries(phase3_test ${PROJECT_NAME})
+  ament_add_gtest(phase5_test test/Phase5Test.cpp)
+  target_link_libraries(phase5_test ${PROJECT_NAME})
   ament_add_gtest(output_rotation_device_test test/OutputRotationDeviceTest.cpp TIMEOUT 180)
   target_link_libraries(output_rotation_device_test ${PROJECT_NAME})
   ament_add_gtest(driver_lifecycle_test test/DriverLifecycleTest.cpp TIMEOUT 60)

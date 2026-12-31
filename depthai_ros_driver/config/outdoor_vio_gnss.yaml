@@ -1,0 +1,28 @@
+# Outdoor VIO + GNSS fusion reference (ZED Geo-Tracking parity via robot_localization).
+# Pairs depthai_ros_driver VIO odometry & IMU with an external sensor_msgs/NavSatFix topic.
+/**:
+  ros__parameters:
+    driver:
+      i_enable_ir: false
+      i_publish_tf_from_calibration: true
+    pipeline_gen:
+      i_pipeline_type: RGBD
+      i_enable_diagnostics: true
+      i_enable_imu: true
+      i_enable_vio: true
+    stereo:
+      i_depth_preset: ROBOTICS
+      i_qos_reliability: SENSOR_DATA
+    imu:
+      i_batch_report_threshold: 1
+      i_max_batch_reports: 10
+      i_enable_rotation: false
+      i_qos_reliability: SENSOR_DATA
+    vio:
+      i_fps: 60.0
+      i_publish_tf: false
+      i_publish_pose: true
+      i_publish_path: true
+      i_frame_id: odom
+      i_child_frame_id: base_link
+      i_qos_reliability: RELIABLE

@@ -13,14 +13,17 @@
 #include "depthai/pipeline/Pipeline.hpp"
 #include "depthai/pipeline/node/DetectionNetwork.hpp"
 #include "depthai/pipeline/node/ImageManip.hpp"
+#include "depthai/pipeline/node/ObjectTracker.hpp"
 #include "depthai_bridge/ImageConverter.hpp"
 #include "depthai_bridge/ImgDetectionConverter.hpp"
+#include "depthai_bridge/TrackDetectionConverter.hpp"
 #include "depthai_ros_driver/dai_nodes/base_node.hpp"
 #include "depthai_ros_driver/dai_nodes/nn/rotated_input.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/img_pub.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/sensor_helpers.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/sensor_wrapper.hpp"
 #include "depthai_ros_driver/param_handlers/nn_param_handler.hpp"
+#include "depthai_ros_msgs/msg/track_detection2_d_array.hpp"
 #include "rclcpp/node.hpp"
 
 namespace depthai_ros_driver {
@@ -112,6 +115,15 @@ class Detection : public BaseNode {
 
             ptPub->setup(device, convConf, pubConf);
         }
+        if(trackerNode) {
+            trackQ = trackerNode->out.createOutputQueue(ph->getParam<int>("i_max_q_size"), false);
+            const auto trackFrame = rotatedInput ? rotatedInput->image->rotation.frame(tfPrefix) : tfPrefix;
+            trackConverter = std::make_unique<depthai_bridge::TrackDetectionConverter>(
+                trackFrame, 1, 1, true, ph->getParam<float>("i_tracker_threshold"), ph->getParam<bool>("i_get_base_device_timestamp"));
+            trackConverter->setUpdateRosBaseTimeOnToRosMsg(ph->getParam<bool>("i_update_ros_base_time_on_ros_msg"));
+            trackPub = getROSNode()->template create_publisher<depthai_ros_msgs::msg::TrackDetection2DArray>("~/" + getName() + "/tracklets", 10, options);
+            trackQ->addCallback(std::bind(&Detection::trackCB, this, std::placeholders::_1, std::placeholders::_2));
+        }
     };
     /**
      * @brief      Links the input of the DetectionNetwork node to the output of the ImageManip node.
@@ -149,12 +161,28 @@ class Detection : public BaseNode {
         if(ph->getParam<bool>("i_enable_passthrough")) {
             ptPub = setupOutput(pipeline, ptQName, &detectionNode->passthrough, false, {}, rotatedInput ? rotatedInput->image : nullptr);
         }
+        if(ph->getParam<bool>("i_enable_object_tracker")) {
+            trackerNode = pipeline->create<dai::node::ObjectTracker>();
+            trackerNode->setTrackerType(utils::parseTrackerType(ph->getParam<std::string>("i_tracker_type")));
+            trackerNode->setTrackerIdAssignmentPolicy(utils::parseTrackerIdAssignmentPolicy(ph->getParam<std::string>("i_tracker_id_assignment_policy")));
+            const auto labels = ph->getParam<std::vector<int64_t>>("i_tracker_labels_to_track");
+            if(!labels.empty()) {
+                std::vector<uint32_t> trackLabels;
+                trackLabels.reserve(labels.size());
+                for(const auto l : labels) trackLabels.push_back(static_cast<uint32_t>(l));
+                trackerNode->setDetectionLabelsToTrack(trackLabels);
+            }
+            detectionNode->passthrough.link(trackerNode->inputDetectionFrame);
+            detectionNode->passthrough.link(trackerNode->inputTrackerFrame);
+            detectionNode->out.link(trackerNode->inputDetections);
+        }
     };
     /**
      * @brief      Closes the queues for the DetectionNetwork node and the passthrough.
      */
     void closeQueues() override {
         if(nnQ) nnQ->close();
+        if(trackQ) trackQ->close();
         if(ptPub) ptPub->closeQueue();
     };
 
@@ -176,14 +204,27 @@ class Detection : public BaseNode {
             deq.pop_front();
         }
     };
+    void trackCB(const std::string& /*name*/, const std::shared_ptr<dai::ADatatype>& data) {
+        auto inTrack = std::dynamic_pointer_cast<dai::Tracklets>(data);
+        std::deque<depthai_ros_msgs::msg::TrackDetection2DArray> deq;
+        trackConverter->toRosMsg(inTrack, deq);
+        while(deq.size() > 0) {
+            auto currMsg = deq.front();
+            trackPub->publish(currMsg);
+            deq.pop_front();
+        }
+    };
     std::unique_ptr<depthai_bridge::ImgDetectionConverter> detConverter;
+    std::unique_ptr<depthai_bridge::TrackDetectionConverter> trackConverter;
     std::vector<std::string> labelNames;
     rclcpp::Publisher<vision_msgs::msg::Detection2DArray>::SharedPtr detPub;
+    rclcpp::Publisher<depthai_ros_msgs::msg::TrackDetection2DArray>::SharedPtr trackPub;
     std::shared_ptr<sensor_helpers::ImagePublisher> ptPub;
     std::shared_ptr<dai::node::DetectionNetwork> detectionNode;
+    std::shared_ptr<dai::node::ObjectTracker> trackerNode;
     std::shared_ptr<dai::node::ImageManip> imageManip;
     std::unique_ptr<param_handlers::NNParamHandler> ph;
-    std::shared_ptr<dai::MessageQueue> nnQ;
+    std::shared_ptr<dai::MessageQueue> nnQ, trackQ;
     std::string nnQName, ptQName;
 };
 

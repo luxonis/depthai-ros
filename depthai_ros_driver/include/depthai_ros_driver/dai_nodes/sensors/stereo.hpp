@@ -16,7 +16,8 @@ class InputQueue;
 class ADatatype;
 class ImgFrame;
 namespace node {
-class ImageAlign;
+class Align;
+class Depth;
 class StereoDepth;
 class NeuralDepth;
 }  // namespace node
@@ -85,7 +86,8 @@ class Stereo : public BaseNode {
     StereoNodeWrapper stereoNodeWrapper;
     std::shared_ptr<dai::node::StereoDepth> stereoCamNode;
     std::shared_ptr<dai::node::NeuralDepth> neuralDepthNode;
-    std::shared_ptr<dai::node::ImageAlign> alignNode;
+    std::shared_ptr<dai::node::Depth> depthNode;
+    std::shared_ptr<dai::node::Align> alignNode;
     dai::Platform platform;
     std::unique_ptr<RGBD> rgbdNodeLeft, rgbdNodeRight;
     std::shared_ptr<SensorWrapper> left, right;

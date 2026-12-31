@@ -130,18 +130,18 @@ while True:
     }
     rclcpp::PublisherOptions pubOptions;
     pubOptions.qos_overriding_options = rclcpp::QosOverridingOptions::with_default_policies();
+    const auto qos = utils::makeQos(10, pubConfig.qosReliability);
     if(pubConfig.publishCompressed) {
         if(encConfig.profile == dai::VideoEncoderProperties::Profile::MJPEG) {
             compressedImgPub =
-                node->create_publisher<sensor_msgs::msg::CompressedImage>(pubConfig.topicName + pubConfig.compressedTopicSuffix, rclcpp::QoS(10), pubOptions);
+                node->create_publisher<sensor_msgs::msg::CompressedImage>(pubConfig.topicName + pubConfig.compressedTopicSuffix, qos, pubOptions);
         } else {
-            ffmpegPub = node->create_publisher<ffmpeg_image_transport_msgs::msg::FFMPEGPacket>(
-                pubConfig.topicName + pubConfig.compressedTopicSuffix, rclcpp::QoS(10), pubOptions);
+            ffmpegPub =
+                node->create_publisher<ffmpeg_image_transport_msgs::msg::FFMPEGPacket>(pubConfig.topicName + pubConfig.compressedTopicSuffix, qos, pubOptions);
         }
-        infoPub =
-            node->create_publisher<sensor_msgs::msg::CameraInfo>(pubConfig.topicName + pubConfig.infoSuffix + "/camera_info", rclcpp::QoS(10), pubOptions);
+        infoPub = node->create_publisher<sensor_msgs::msg::CameraInfo>(pubConfig.topicName + pubConfig.infoSuffix + "/camera_info", qos, pubOptions);
     } else {
-        imgPubIT = image_transport::create_camera_publisher(node.get(), pubConfig.topicName + pubConfig.topicSuffix);
+        imgPubIT = image_transport::create_camera_publisher(node.get(), pubConfig.topicName + pubConfig.topicSuffix, qos.get_rmw_qos_profile());
     }
     if(!synced) {
         if(encConfig.enabled) {
@@ -332,7 +332,19 @@ std::shared_ptr<Image> ImagePublisher::convertData(const std::shared_ptr<dai::AD
     img->info = std::move(infoMsg);
     return img;
 }
+bool ImagePublisher::shouldPublish() const {
+    if(!pubConfig.lazyPub) return true;
+    if(pubConfig.publishCompressed) {
+        if(encConfig.profile == dai::VideoEncoderProperties::Profile::MJPEG) {
+            return (compressedImgPub && compressedImgPub->get_subscription_count() > 0) || (infoPub && infoPub->get_subscription_count() > 0);
+        }
+        return (ffmpegPub && ffmpegPub->get_subscription_count() > 0) || (infoPub && infoPub->get_subscription_count() > 0);
+    }
+    return imgPubIT.getNumSubscribers() > 0;
+}
+
 void ImagePublisher::publish(std::shared_ptr<Image> img) {
+    if(!shouldPublish()) return;
     if(pubConfig.publishCompressed) {
         if(encConfig.profile == dai::VideoEncoderProperties::Profile::MJPEG) {
             compressedImgPub->publish(std::move(img->compressedImg));
@@ -341,12 +353,10 @@ void ImagePublisher::publish(std::shared_ptr<Image> img) {
         }
         infoPub->publish(std::move(img->info));
     } else {
-        if(!pubConfig.lazyPub || imgPubIT.getNumSubscribers() > 0) {
-            if(ipcEnabled) {
-                imgPubIT.publish(std::move(img->image), std::move(img->info));
-            } else {
-                imgPubIT.publish(*img->image, *img->info);
-            }
+        if(ipcEnabled) {
+            imgPubIT.publish(std::move(img->image), std::move(img->info));
+        } else {
+            imgPubIT.publish(*img->image, *img->info);
         }
     }
 }
@@ -365,7 +375,7 @@ void ImagePublisher::publish(std::shared_ptr<Image> img, rclcpp::Time timestamp)
 }
 
 void ImagePublisher::publish(const std::shared_ptr<dai::ADatatype>& data) {
-    if(rclcpp::ok()) {
+    if(rclcpp::ok() && shouldPublish()) {
         try {
             auto img = convertData(data);
             publish(img);

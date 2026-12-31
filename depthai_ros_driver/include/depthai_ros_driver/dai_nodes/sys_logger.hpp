@@ -1,4 +1,7 @@
+#pragma once
+
 #include "depthai/pipeline/datatype/SystemInformation.hpp"
+#include "depthai/pipeline/datatype/SystemInformationRVC4.hpp"
 #include "depthai_ros_driver/dai_nodes/base_node.hpp"
 #include "diagnostic_updater/diagnostic_updater.hpp"
 namespace dai {
@@ -29,6 +32,8 @@ class SysLogger : public BaseNode {
     void setNames() override;
     void setInOut(std::shared_ptr<dai::Pipeline> pipeline) override;
     void closeQueues() override;
+    static void populateDiagnostics(const dai::SystemInformation& sysInfo, diagnostic_updater::DiagnosticStatusWrapper& stat);
+    static void populateDiagnostics(const dai::SystemInformationRVC4& sysInfo, diagnostic_updater::DiagnosticStatusWrapper& stat);
 
    private:
     std::string sysInfoToString(const dai::SystemInformation& sysInfo);

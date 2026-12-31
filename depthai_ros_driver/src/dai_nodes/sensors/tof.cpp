@@ -5,7 +5,7 @@
 
 #include "depthai/device/Device.hpp"
 #include "depthai/pipeline/Pipeline.hpp"
-#include "depthai/pipeline/node/ImageAlign.hpp"
+#include "depthai/pipeline/node/Align.hpp"
 #include "depthai/pipeline/node/ToF.hpp"
 #include "depthai_ros_driver/dai_nodes/sensors/img_pub.hpp"
 #include "depthai_ros_driver/param_handlers/base_param_handler.hpp"
@@ -31,7 +31,7 @@ ToF::ToF(const std::string& daiNodeName,
     setInOut(pipeline);
     aligned = ph->getParam<bool>(param_handlers::ParamNames::ALIGNED);
     if(aligned) {
-        alignNode = pipeline->create<dai::node::ImageAlign>();
+        alignNode = pipeline->create<dai::node::Align>();
         alignNode->setRunOnHost(ph->getParam<bool>("i_run_align_on_host"));
         alignNode->input.setBlocking(false);
         alignNode->inputAlignTo.setBlocking(false);

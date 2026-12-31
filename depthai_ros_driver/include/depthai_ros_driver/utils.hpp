@@ -8,8 +8,12 @@
 #include "depthai/common/CameraBoardSocket.hpp"
 #include "depthai/common/CameraExposureOffset.hpp"
 #include "depthai/pipeline/Pipeline.hpp"
+#include "depthai/pipeline/datatype/AprilTagConfig.hpp"
 #include "depthai/pipeline/datatype/ImgFrame.hpp"
+#include "depthai/pipeline/node/Depth.hpp"
+#include "depthai/properties/ObjectTrackerProperties.hpp"
 #include "depthai/properties/VideoEncoderProperties.hpp"
+#include "rclcpp/qos.hpp"
 
 namespace dai {
 class Pipeline;
@@ -33,6 +37,12 @@ T getValFromMap(const std::string& name, const std::unordered_map<std::string, T
 }
 std::string getUpperCaseStr(const std::string& string);
 dai::PipelineAutoCalibrationMode parsePipelineAutoCalibrationMode(const std::string& mode);
+dai::ImgFrame::Type parseImageType(const std::string& type);
+dai::TrackerType parseTrackerType(const std::string& type);
+dai::TrackerIdAssignmentPolicy parseTrackerIdAssignmentPolicy(const std::string& policy);
+dai::AprilTagConfig::Family parseAprilTagFamily(const std::string& family);
+dai::node::Depth::Algorithm parseDepthAlgorithm(const std::string& mode);
+rclcpp::QoS makeQos(size_t depth, const std::string& reliability);
 struct VideoEncoderConfig {
     bool enabled = false;
     int quality = 50;
@@ -76,6 +86,7 @@ struct ImgPublisherConfig {
     int maxQSize = 8;
     bool qBlocking = false;
     bool publishCompressed = false;
+    std::string qosReliability = "RELIABLE";
 };
 }  // namespace utils
 }  // namespace depthai_ros_driver

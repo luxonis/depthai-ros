@@ -62,6 +62,10 @@ void VioParamHandler::declareParams(std::shared_ptr<dai::node::BasaltVIO> vio) {
     }
 
     declareAndLogParam<bool>("i_publish_tf", true);
+    declareAndLogParam<bool>("i_publish_pose", false);
+    declareAndLogParam<bool>("i_publish_path", false);
+    declareAndLogParam<int>("i_max_path_length", 1000);
+    declareAndLogParam<std::string>("i_qos_reliability", "RELIABLE");
     declareAndLogParam<std::string>("i_frame_id", "odom");
     declareAndLogParam<std::string>("i_child_frame_id", "oak_parent_frame");
     std::string configPath = declareAndLogParam<std::string>("i_config_path", "depthai_ros_driver_default_vio.json");
@@ -75,6 +79,7 @@ void VioParamHandler::declareParams(std::shared_ptr<dai::node::BasaltVIO> vio) {
         vio->setConfigPath(configPath);
     }
     declareAndLogParam<std::vector<double>>("i_covariance", std::vector<double>(36, 0.0));
+    declareAndLogParam<std::vector<double>>("i_twist_covariance", std::vector<double>(36, 0.0));
 }
 
 }  // namespace param_handlers

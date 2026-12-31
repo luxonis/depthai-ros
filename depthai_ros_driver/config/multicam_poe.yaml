@@ -1,0 +1,45 @@
+# Industrial multi-camera PoE configuration (RVC2 & RVC4 / OAK-4 PoE).
+# Direct-IP fallback connects reliably even when autodiscovery is blocked or other cameras are attached.
+/cam_front:
+  ros__parameters:
+    driver:
+      i_ip: "169.254.1.222"
+      i_enable_ir: true
+    pipeline_gen:
+      i_pipeline_type: RGBD
+      i_enable_diagnostics: true
+      i_enable_imu: true
+    rgb:
+      i_width: 640
+      i_height: 400
+      i_fps: 30.0
+      i_low_bandwidth: true
+      i_publish_compressed: true
+      i_qos_reliability: SENSOR_DATA
+    stereo:
+      i_width: 640
+      i_height: 400
+      i_fps: 30.0
+      i_depth_preset: ROBOTICS
+
+/cam_rear:
+  ros__parameters:
+    driver:
+      i_ip: "169.254.1.223"
+      i_enable_ir: true
+    pipeline_gen:
+      i_pipeline_type: RGBD
+      i_enable_diagnostics: true
+      i_enable_imu: false
+    rgb:
+      i_width: 640
+      i_height: 400
+      i_fps: 30.0
+      i_low_bandwidth: true
+      i_publish_compressed: true
+      i_qos_reliability: SENSOR_DATA
+    stereo:
+      i_width: 640
+      i_height: 400
+      i_fps: 30.0
+      i_depth_preset: ROBOTICS

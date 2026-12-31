@@ -38,6 +38,7 @@ void Sync::setupQueues(std::shared_ptr<dai::Device> /* device */) {
                 // find publisher by message namespace
                 for(auto& pub : publishers) {
                     if(pub->getQueueName() == msg.first) {
+                        if(!pub->shouldPublish()) continue;
                         try {
                             auto data = pub->convertData(msg.second);
                             if(firstMsg) {

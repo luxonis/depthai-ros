@@ -12,6 +12,7 @@
 #include "diagnostic_msgs/msg/diagnostic_array.hpp"
 #include "rclcpp/callback_group.hpp"
 #include "rclcpp/node.hpp"
+#include "std_srvs/srv/set_bool.hpp"
 #include "std_srvs/srv/trigger.hpp"
 #include "tf2_ros/static_transform_broadcaster.h"
 
@@ -26,11 +27,17 @@ using Trigger = std_srvs::srv::Trigger;
 class Driver : public rclcpp::Node {
    public:
     explicit Driver(const rclcpp::NodeOptions& options);
+    Driver(const rclcpp::NodeOptions& options, bool autoStart);
     ~Driver();
     /**
      * @brief Creates the pipeline and starts the device. Also sets up parameter callback and services.
      */
     void onConfigure();
+    bool start();
+    void stop();
+    bool isRunning() const {
+        return camRunning.load();
+    }
 
    private:
     // Driver-owned helpers borrow this handle. stop() joins their callbacks
@@ -76,15 +83,8 @@ class Driver : public rclcpp::Node {
     OnSetParametersCallbackHandle::SharedPtr paramCBHandle;
     std::unique_ptr<param_handlers::DriverParamHandler> ph;
     rclcpp::Service<Trigger>::SharedPtr startSrv, stopSrv, savePipelineSrv, saveCalibSrv;
+    rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr setIrEmitterSrv;
     rclcpp::Subscription<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr diagSub;
-    /*
-     * Closes all the queues, clears the configured BaseNodes, stops the pipeline and resets the device.
-     */
-    void stop();
-    /*
-     * Runs onConfigure();
-     */
-    bool start();
     void restart();
     void diagCB(const diagnostic_msgs::msg::DiagnosticArray::SharedPtr msg);
 
@@ -92,6 +92,7 @@ class Driver : public rclcpp::Node {
     void stopCB(const Trigger::Request::SharedPtr /*req*/, Trigger::Response::SharedPtr res);
     void saveCalibCB(const Trigger::Request::SharedPtr /*req*/, Trigger::Response::SharedPtr res);
     void savePipelineCB(const Trigger::Request::SharedPtr /*req*/, Trigger::Response::SharedPtr res);
+    void setIrEmitterCB(const std_srvs::srv::SetBool::Request::SharedPtr req, std_srvs::srv::SetBool::Response::SharedPtr res);
     std::vector<std::string> usbStrings = {"UNKNOWN", "LOW", "FULL", "HIGH", "SUPER", "SUPER_PLUS"};
     std::shared_ptr<dai::Pipeline> pipeline;
     std::shared_ptr<dai::Device> device;

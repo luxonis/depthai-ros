@@ -2,6 +2,7 @@
 
 #include <unordered_map>
 
+#include "depthai/pipeline/node/Align.hpp"
 #include "depthai/pipeline/node/Camera.hpp"
 #include "depthai/pipeline/node/NeuralNetwork.hpp"
 #include "depthai/pipeline/node/SpatialDetectionNetwork.hpp"
@@ -57,11 +58,19 @@ class RotatedInput {
         // Align in native camera coordinates, then rotate both spatial NN inputs.
         dai::Node::Output* aligned = &stereo.depth;
         if(!alreadyAligned) {
-            auto* align = network.depthAlign ? &**network.depthAlign : pipeline->create<dai::node::ImageAlign>().get();
-            align->setRunOnHost(alignOnHost);
-            stereo.depth.link(align->input);
-            native->link(align->inputAlignTo);
-            aligned = &align->outputAligned;
+            if(network.depthAlign) {
+                auto& align = *network.depthAlign;
+                align->setRunOnHost(alignOnHost);
+                stereo.depth.link(align->input);
+                native->link(align->inputAlignTo);
+                aligned = &align->outputAligned;
+            } else {
+                auto align = pipeline->create<dai::node::Align>();
+                align->setRunOnHost(alignOnHost);
+                stereo.depth.link(align->input);
+                native->link(align->inputAlignTo);
+                aligned = &align->outputAligned;
+            }
         }
         const auto nnArchive = network.neuralNetwork->getNNArchive();
         auto size = nnArchive->get().getInputSize().value();

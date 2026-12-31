@@ -18,10 +18,12 @@
 
 namespace depthai_ros_driver {
 
-Driver::Driver(const rclcpp::NodeOptions& options) : rclcpp::Node("driver", options) {
+Driver::Driver(const rclcpp::NodeOptions& options) : Driver(options, true) {}
+
+Driver::Driver(const rclcpp::NodeOptions& options, bool autoStart) : rclcpp::Node("driver", options) {
     //  Since we cannot use shared_from this before the object is initialized, we need to use a timer to start the device.
     // to prevent starting multiple times when not using static executor
-    if(!starting) {
+    if(autoStart && !starting) {
         startTimer = this->create_wall_timer(std::chrono::seconds(1), [this]() {
             startTimer->cancel();
             // A component may be unloaded before its ROS context shuts down.
@@ -47,6 +49,8 @@ Driver::Driver(const rclcpp::NodeOptions& options) : rclcpp::Node("driver", opti
                 "~/save_pipeline", std::bind(&Driver::savePipelineCB, this, std::placeholders::_1, std::placeholders::_2), rclcpp::ServicesQoS(), srvGroup);
             saveCalibSrv = this->create_service<Trigger>(
                 "~/save_calibration", std::bind(&Driver::saveCalibCB, this, std::placeholders::_1, std::placeholders::_2), rclcpp::ServicesQoS(), srvGroup);
+            setIrEmitterSrv = this->create_service<std_srvs::srv::SetBool>(
+                "~/set_ir_emitter", std::bind(&Driver::setIrEmitterCB, this, std::placeholders::_1, std::placeholders::_2), rclcpp::ServicesQoS(), srvGroup);
 #else
             startSrv = this->create_service<Trigger>("~/start_driver",
                                                      std::bind(&Driver::startCB, this, std::placeholders::_1, std::placeholders::_2),
@@ -64,6 +68,11 @@ Driver::Driver(const rclcpp::NodeOptions& options) : rclcpp::Node("driver", opti
                                                          std::bind(&Driver::saveCalibCB, this, std::placeholders::_1, std::placeholders::_2),
                                                          rclcpp::ServicesQoS().get_rmw_qos_profile(),
                                                          srvGroup);
+            setIrEmitterSrv = this->create_service<std_srvs::srv::SetBool>(
+                "~/set_ir_emitter",
+                std::bind(&Driver::setIrEmitterCB, this, std::placeholders::_1, std::placeholders::_2),
+                rclcpp::ServicesQoS().get_rmw_qos_profile(),
+                srvGroup);
 #endif
 
             diagSub =
@@ -289,6 +298,31 @@ void Driver::savePipelineCB(const Trigger::Request::SharedPtr /*req*/, Trigger::
     }
 }
 
+void Driver::setIrEmitterCB(const std_srvs::srv::SetBool::Request::SharedPtr req, std_srvs::srv::SetBool::Response::SharedPtr res) {
+    std::lock_guard<std::recursive_mutex> lock(lifecycleMutex);
+    if(!camRunning || !device || device->isClosed()) {
+        res->success = false;
+        res->message = "Device is not running";
+        return;
+    }
+    try {
+        if(platform == dai::Platform::RVC2 && device->getIrDrivers().empty()) {
+            res->success = false;
+            res->message = "Device has no IR drivers";
+            return;
+        }
+        const float laser = req->data ? ph->getParam<float>("r_laser_dot_intensity") : 0.0f;
+        const float flood = req->data ? ph->getParam<float>("r_floodlight_intensity") : 0.0f;
+        device->setIrLaserDotProjectorIntensity(laser);
+        device->setIrFloodLightIntensity(flood);
+        res->success = true;
+        res->message = req->data ? "IR emitter enabled" : "IR emitter disabled";
+    } catch(const std::exception& error) {
+        res->success = false;
+        res->message = error.what();
+    }
+}
+
 void Driver::startCB(const Trigger::Request::SharedPtr /*req*/, Trigger::Response::SharedPtr res) {
     std::lock_guard<std::recursive_mutex> lock(lifecycleMutex);
     res->success = start();
@@ -363,45 +397,51 @@ bool Driver::startDevice() {
             } else {
                 std::vector<dai::DeviceInfo> availableDevices = dai::Device::getAllAvailableDevices();
                 if(!rclcpp::ok(context)) return false;
-                if(availableDevices.size() == 0) {
-                    // autodiscovery might not work so try connecting via IP directly if set
-                    if(!ip.empty()) {
-                        dai::DeviceInfo info(ip);
-                        RCLCPP_INFO(this->get_logger(), "No devices detected by autodiscovery, trying to connect to device via IP: %s", ip.c_str());
-                        availableDevices.push_back(info);
-                    } else {
-                        throw std::runtime_error("No devices detected!");
-                    }
+                if(availableDevices.empty() && ip.empty()) {
+                    throw std::runtime_error("No devices detected!");
                 }
+                auto canConnectState = [](XLinkDeviceState_t state) {
+                    return state == X_LINK_ANY_STATE || state == X_LINK_UNBOOTED || state == X_LINK_BOOTLOADER || state == X_LINK_GATE;
+                };
                 dai::UsbSpeed speed = ph->getUSBSpeed();
                 for(const auto& info : availableDevices) {
                     if(!deviceId.empty() && info.getDeviceId() == deviceId) {
                         RCLCPP_INFO(get_logger(), "Connecting to the device using ID: %s", deviceId.c_str());
-                        if(info.state == X_LINK_UNBOOTED || info.state == X_LINK_BOOTLOADER || info.state == X_LINK_GATE) {
+                        if(canConnectState(info.state)) {
                             device = std::make_shared<dai::Device>(info, speed);
                             connected = true;
+                            break;
                         } else if(info.state == X_LINK_BOOTED || info.state == X_LINK_GATE_BOOTED) {
                             throw std::runtime_error("Device is already booted in different process.");
                         }
                     } else if(!ip.empty() && info.name == ip) {
                         RCLCPP_INFO(get_logger(), "Connecting to the device using ip: %s", ip.c_str());
-                        if(info.state == X_LINK_UNBOOTED || info.state == X_LINK_BOOTLOADER || info.state == X_LINK_GATE) {
+                        if(canConnectState(info.state)) {
                             device = std::make_shared<dai::Device>(info);
                             connected = true;
+                            break;
                         } else if(info.state == X_LINK_BOOTED || info.state == X_LINK_GATE_BOOTED) {
                             throw std::runtime_error("Device is already booted in different process...");
                         }
                     } else if(!usb_id.empty() && info.name == usb_id) {
                         RCLCPP_INFO(get_logger(), "Connecting to the device using USB ID: %s", usb_id.c_str());
-                        if(info.state == X_LINK_UNBOOTED || info.state == X_LINK_BOOTLOADER || info.state == X_LINK_GATE) {
+                        if(canConnectState(info.state)) {
                             device = std::make_shared<dai::Device>(info, speed);
                             connected = true;
+                            break;
                         } else if(info.state == X_LINK_BOOTED || info.state == X_LINK_GATE_BOOTED) {
                             throw std::runtime_error("Device is already booted in different process.");
                         }
                     } else {
                         RCLCPP_INFO(get_logger(), "Ignoring device info: ID: %s, Name: %s", info.getDeviceId().c_str(), info.name.c_str());
                     }
+                }
+                // Autodiscovery can miss PoE/RVC4 devices or see only other local devices; fall back to direct IP.
+                if(!connected && !ip.empty()) {
+                    dai::DeviceInfo info(ip);
+                    RCLCPP_INFO(this->get_logger(), "Device %s not found by autodiscovery, trying direct IP connection.", ip.c_str());
+                    device = std::make_shared<dai::Device>(info);
+                    connected = true;
                 }
             }
         } catch(const std::runtime_error& e) {
