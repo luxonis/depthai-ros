@@ -186,6 +186,10 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Rename packages to *_v3
+        if: matrix.ros_distro == 'humble' || matrix.ros_distro == 'jazzy'
+        run: python3 .ci/prepare_v3_release.py
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -206,6 +210,11 @@ jobs:
           for distro in kilted lyrical jazzy humble; do
             version="${version%-$distro}"
           done
+          # Humble/Jazzy images carry the *_v3 packages and keep their 3.x.y-old tag base.
+          version="${version%-old}"
+          case "${{ matrix.ros_distro }}" in
+            jazzy|humble) version="${version}-old" ;;
+          esac
           image_tag="${version}${{ matrix.tag_suffix }}"
           if [[ ! "$image_tag" =~ ^[0-9][a-zA-Z0-9_.-]{0,127}$ ]]; then
             echo "::error::Release tag must contain a numeric version that produces a valid Docker tag (at most 128 characters)."
@@ -217,6 +226,7 @@ jobs:
         if: env.PUSH == 'false'
         uses: docker/build-push-action@v6
         with:
+          context: .
           build-args: ${{ matrix.build_args }}
           no-cache: true
 
@@ -224,6 +234,7 @@ jobs:
         if: env.PUSH == 'true'
         uses: docker/build-push-action@v6
         with:
+          context: .
           build-args: ${{ matrix.push_build_args }}
           push: true
           no-cache: true

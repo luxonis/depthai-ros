@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def load_launch(package, filename):
-    path = ROOT / package / 'launch' / filename
+    path = ROOT / package.removesuffix('_v3') / 'launch' / filename
     if package == 'depthai_ros_driver' and not path.is_file():
         raise unittest.SkipTest('Driver launch source is unavailable in this package checkout')
     spec = importlib.util.spec_from_file_location('test_launch', path)
@@ -33,7 +33,7 @@ class DescriptionLaunchTest(unittest.TestCase):
         for infra1, infra2 in ((False, False), (True, False), (False, True), (True, True)):
             with self.subTest(infra1=infra1, infra2=infra2), tempfile.TemporaryDirectory() as logs, \
                  patch.dict(os.environ, ROS_LOG_DIR=logs), \
-                 patch.object(module, 'get_package_share_directory', side_effect=lambda package: str(ROOT / package)), \
+                 patch.object(module, 'get_package_share_directory', side_effect=lambda package: str(ROOT / package.removesuffix('_v3'))), \
                  patch.object(module, 'ComposableNode') as node, \
                  patch.object(module, 'ComposableNodeContainer'), patch.object(module, 'IncludeLaunchDescription'):
                 context = self.context(module, rs_compat='true', enable_infra1=str(infra1).lower(),
@@ -100,7 +100,7 @@ class DescriptionLaunchTest(unittest.TestCase):
                 with self.subTest(filename=filename, calibration=calibration), tempfile.TemporaryDirectory() as logs:
                     module = load_launch('depthai_ros_driver', filename)
                     with patch.dict(os.environ, ROS_LOG_DIR=logs), \
-                         patch.object(module, 'get_package_share_directory', side_effect=lambda package: str(ROOT / package)), \
+                         patch.object(module, 'get_package_share_directory', side_effect=lambda package: str(ROOT / package.removesuffix('_v3'))), \
                          patch.object(module, 'ComposableNode') as node, \
                          patch.object(module, 'ComposableNodeContainer'), \
                          patch.object(module, 'LoadComposableNodes'), \
@@ -137,7 +137,7 @@ class DescriptionLaunchTest(unittest.TestCase):
                                     ('native', 'native'), ('optical', 'optical')):
             with self.subTest(imu_frame=requested), tempfile.TemporaryDirectory() as logs, \
                  patch.dict(os.environ, ROS_LOG_DIR=logs), \
-                 patch.object(module, 'get_package_share_directory', side_effect=lambda package: str(ROOT / package)), \
+                 patch.object(module, 'get_package_share_directory', side_effect=lambda package: str(ROOT / package.removesuffix('_v3'))), \
                  patch.object(module, 'ComposableNode'), \
                  patch.object(module, 'ComposableNodeContainer'), \
                  patch.object(module, 'IncludeLaunchDescription') as include:

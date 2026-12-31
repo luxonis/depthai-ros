@@ -39,7 +39,8 @@ set(dependencies
     ${std_msgs_TARGETS}
     ${vision_msgs_TARGETS})
 
-include_directories(include ${ament_INCLUDE_DIRS})
+# v2 and v3 bridges share depthai_bridge/ headers; keep v3 first.
+include_directories(include ${depthai_bridge_INCLUDE_DIRS} ${ament_INCLUDE_DIRS})
 
 macro(add_example node_name node_src)
     add_executable("${node_name}" "${node_src}")

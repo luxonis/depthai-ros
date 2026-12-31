@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <cstdlib>
+#include <iostream>
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
+#include <string>
 #include <thread>
 
 #include "depthai/device/Device.hpp"
@@ -24,7 +26,16 @@ std::shared_ptr<dai::Device> openTestDevice(const char* deviceId) {
     // Each case boots its own pipeline. Give the previous USB session time to
     // disconnect before opening another XLink stream on the same device.
     std::this_thread::sleep_for(std::chrono::seconds(3));
-    return std::make_shared<dai::Device>(dai::DeviceInfo(deviceId));
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while(true) {
+        try {
+            return std::make_shared<dai::Device>(dai::DeviceInfo(deviceId));
+        } catch(const std::runtime_error& error) {
+            if(std::string(error.what()).find("Couldn't open stream") == std::string::npos || std::chrono::steady_clock::now() >= deadline) throw;
+            std::cerr << "Waiting for device to reopen: " << error.what() << std::endl;
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+        }
+    }
 }
 }  // namespace
 
