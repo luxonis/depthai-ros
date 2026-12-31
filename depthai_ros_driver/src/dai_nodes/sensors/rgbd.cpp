@@ -158,7 +158,8 @@ void RGBD::setupQueues(std::shared_ptr<dai::Device> /* device */) {
     pclConv->setUpdateRosBaseTimeOnToRosMsg(ph->getParam<bool>(ParamNames::UPDATE_ROS_BASE_TIME_ON_ROS_MSG));
     pclConv->setDepthUnit(dai::StereoDepthConfig::AlgorithmControl::DepthUnit::METER);
 
-    pclPub = getROSNode()->create_publisher<sensor_msgs::msg::PointCloud2>("~/" + getName() + "/points", ph->getParam<int>(ParamNames::MAX_Q_SIZE), options);
+    const auto qos = utils::makeQos(static_cast<size_t>(ph->getParam<int>(ParamNames::MAX_Q_SIZE)), ph->getParam<std::string>("i_qos_reliability"));
+    pclPub = getROSNode()->create_publisher<sensor_msgs::msg::PointCloud2>("~/" + getName() + "/points", qos, options);
     cbID = pclQ->addCallback(std::bind(&RGBD::pclCB, this, std::placeholders::_1, std::placeholders::_2));
 }
 

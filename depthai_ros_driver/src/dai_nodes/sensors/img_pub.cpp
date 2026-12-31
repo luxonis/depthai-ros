@@ -133,7 +133,8 @@ while True:
     const auto qos = utils::makeQos(10, pubConfig.qosReliability);
     if(pubConfig.publishCompressed) {
         if(encConfig.profile == dai::VideoEncoderProperties::Profile::MJPEG) {
-            compressedImgPub = node->create_publisher<sensor_msgs::msg::CompressedImage>(pubConfig.topicName + pubConfig.compressedTopicSuffix, qos, pubOptions);
+            compressedImgPub =
+                node->create_publisher<sensor_msgs::msg::CompressedImage>(pubConfig.topicName + pubConfig.compressedTopicSuffix, qos, pubOptions);
         } else {
             ffmpegPub =
                 node->create_publisher<ffmpeg_image_transport_msgs::msg::FFMPEGPacket>(pubConfig.topicName + pubConfig.compressedTopicSuffix, qos, pubOptions);

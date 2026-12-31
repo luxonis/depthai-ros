@@ -97,6 +97,7 @@ StereoParamHandler::StereoParamHandler(std::shared_ptr<rclcpp::Node> node, const
     declareAndLogParam<bool>("i_run_align_on_host", true);
     declareAndLogParam<bool>(ParamNames::ALIGNED, true);
     declareAndLogParam<bool>(ParamNames::LOW_BANDWIDTH, false);
+    declareAndLogParam<std::string>("i_qos_reliability", "RELIABLE");
 }
 
 StereoParamHandler::~StereoParamHandler() = default;

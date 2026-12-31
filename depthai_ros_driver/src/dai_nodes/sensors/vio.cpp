@@ -116,8 +116,8 @@ void Vio::setupQueues(std::shared_ptr<dai::Device> /* device */) {
         pathMsg.header.frame_id = frameId;
         pathPub = getROSNode()->create_publisher<nav_msgs::msg::Path>("~/" + getName() + "/path", qos, options);
     }
-    resetOdomSrv = getROSNode()->create_service<std_srvs::srv::Trigger>(
-        "~/" + getName() + "/reset_odometry", std::bind(&Vio::resetOdometryCB, this, std::placeholders::_1, std::placeholders::_2));
+    resetOdomSrv = getROSNode()->create_service<std_srvs::srv::Trigger>("~/" + getName() + "/reset_odometry",
+                                                                        std::bind(&Vio::resetOdometryCB, this, std::placeholders::_1, std::placeholders::_2));
     setPoseSrv = getROSNode()->create_service<depthai_ros_msgs::srv::SetLocalTransform>(
         "~/" + getName() + "/set_pose", std::bind(&Vio::setPoseCB, this, std::placeholders::_1, std::placeholders::_2));
     transQ->addCallback(std::bind(&Vio::transCB, this, std::placeholders::_1, std::placeholders::_2));

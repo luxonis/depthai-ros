@@ -17,7 +17,6 @@
 #include "depthai_bridge/ImageConverter.hpp"
 #include "depthai_bridge/SpatialDetectionConverter.hpp"
 #include "depthai_bridge/TrackSpatialDetectionConverter.hpp"
-#include "depthai_ros_msgs/msg/track_detection2_d_array.hpp"
 #include "depthai_ros_driver/dai_nodes/base_node.hpp"
 #include "depthai_ros_driver/dai_nodes/nn/nn_helpers.hpp"
 #include "depthai_ros_driver/dai_nodes/nn/rotated_input.hpp"
@@ -27,6 +26,7 @@
 #include "depthai_ros_driver/dai_nodes/sensors/stereo.hpp"
 #include "depthai_ros_driver/param_handlers/base_param_handler.hpp"
 #include "depthai_ros_driver/param_handlers/nn_param_handler.hpp"
+#include "depthai_ros_msgs/msg/track_detection2_d_array.hpp"
 #include "rclcpp/node.hpp"
 
 namespace depthai_ros_driver {

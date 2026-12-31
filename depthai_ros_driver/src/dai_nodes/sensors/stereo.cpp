@@ -284,6 +284,7 @@ void Stereo::setupRectQueue(std::shared_ptr<dai::Device> device,
     pubConfig.socket = sensorInfo.socket;
     pubConfig.infoMgrSuffix = "rect";
     pubConfig.publishCompressed = ph->getParam<bool>(isLeft ? "i_left_rect_publish_compressed" : "i_right_rect_publish_compressed");
+    pubConfig.qosReliability = ph->getParam<std::string>("i_qos_reliability");
 
     pub->setup(device, convConfig, pubConfig);
 }
@@ -341,6 +342,7 @@ void Stereo::setupStereoQueue(std::shared_ptr<dai::Device> device) {
     pubConf.lazyPub = ph->getParam<bool>(ParamNames::ENABLE_LAZY_PUBLISHER);
     pubConf.maxQSize = ph->getParam<int>(ParamNames::MAX_Q_SIZE);
     pubConf.publishCompressed = ph->getParam<bool>(ParamNames::PUBLISH_COMPRESSED);
+    pubConf.qosReliability = ph->getParam<std::string>("i_qos_reliability");
 
     stereoPub->setup(device, convConfig, pubConf);
     if(ph->getParam<bool>("i_use_neural_depth")) {
