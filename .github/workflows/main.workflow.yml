@@ -6,28 +6,12 @@ on:
     branches:
       - main
       - develop
-      - develop-old
-      - humble
-      - galactic
-      - foxy
-      - iron
-      - jazzy
-      - kilted
-      - lyrical
     tags:
       - 'v*'
   pull_request:
     branches:
       - main
       - develop
-      - develop-old
-      - humble
-      - galactic
-      - foxy
-      - iron
-      - jazzy
-      - kilted
-      - lyrical
 
 jobs:
   lint:
@@ -37,19 +21,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - ros_distro: kilted
+          - ros_distro: lyrical
             runner: ubuntu-24.04
             linter: clang_format
 
-          - ros_distro: kilted
+          - ros_distro: lyrical
             runner: ubuntu-24.04
             linter: xmllint
 
-          - ros_distro: kilted
+          - ros_distro: lyrical
             runner: ubuntu-24.04
             linter: pep257
 
-          - ros_distro: kilted
+          - ros_distro: lyrical
             runner: ubuntu-24.04
             linter: lint_cmake
 
@@ -115,30 +99,56 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - ros_distro: kilted
-            runner: ubuntu-24.04
+          - ros_distro: humble
+            runner: ubuntu-22.04
             arch: amd64
-            tag_suffix: '-kilted'
-            latest_tag: kilted-latest
+            tag_suffix: '-humble'
+            latest_tag: humble-latest
             build_args: |
-              ROS_DISTRO=kilted
+              ROS_DISTRO=humble
               USE_RVIZ=1
               BUILD_SEQUENTIAL=1
             push_build_args: |
-              ROS_DISTRO=kilted
+              ROS_DISTRO=humble
               USE_RVIZ=1
 
-          - ros_distro: kilted
-            runner: ubuntu-24.04-arm
+          - ros_distro: humble
+            runner: ubuntu-22.04-arm
             arch: arm64
-            tag_suffix: '-kilted-arm64'
-            latest_tag: kilted-arm64-latest
+            tag_suffix: '-humble-arm64'
+            latest_tag: humble-arm64-latest
             build_args: |
-              ROS_DISTRO=kilted
+              ROS_DISTRO=humble
               USE_RVIZ=1
               BUILD_SEQUENTIAL=1
             push_build_args: |
-              ROS_DISTRO=kilted
+              ROS_DISTRO=humble
+              USE_RVIZ=1
+
+          - ros_distro: jazzy
+            runner: ubuntu-24.04
+            arch: amd64
+            tag_suffix: '-jazzy'
+            latest_tag: jazzy-latest
+            build_args: |
+              ROS_DISTRO=jazzy
+              USE_RVIZ=1
+              BUILD_SEQUENTIAL=1
+            push_build_args: |
+              ROS_DISTRO=jazzy
+              USE_RVIZ=1
+
+          - ros_distro: jazzy
+            runner: ubuntu-24.04-arm
+            arch: arm64
+            tag_suffix: '-jazzy-arm64'
+            latest_tag: jazzy-arm64-latest
+            build_args: |
+              ROS_DISTRO=jazzy
+              USE_RVIZ=1
+              BUILD_SEQUENTIAL=1
+            push_build_args: |
+              ROS_DISTRO=jazzy
               USE_RVIZ=1
 
           - ros_distro: lyrical
@@ -176,6 +186,10 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Rename packages to *_v3
+        if: matrix.ros_distro == 'humble' || matrix.ros_distro == 'jazzy'
+        run: python3 .ci/prepare_v3_release.py
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -196,8 +210,10 @@ jobs:
           for distro in kilted lyrical jazzy humble; do
             version="${version%-$distro}"
           done
+          # Humble/Jazzy images carry the *_v3 packages and keep their 3.x.y-old tag base.
+          version="${version%-old}"
           case "${{ matrix.ros_distro }}" in
-            jazzy|humble) version="${version%-old}-old" ;;
+            jazzy|humble) version="${version}-old" ;;
           esac
           image_tag="${version}${{ matrix.tag_suffix }}"
           if [[ ! "$image_tag" =~ ^[0-9][a-zA-Z0-9_.-]{0,127}$ ]]; then
@@ -210,6 +226,7 @@ jobs:
         if: env.PUSH == 'false'
         uses: docker/build-push-action@v6
         with:
+          context: .
           build-args: ${{ matrix.build_args }}
           no-cache: true
 
@@ -217,6 +234,7 @@ jobs:
         if: env.PUSH == 'true'
         uses: docker/build-push-action@v6
         with:
+          context: .
           build-args: ${{ matrix.push_build_args }}
           push: true
           no-cache: true

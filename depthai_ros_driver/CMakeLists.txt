@@ -23,7 +23,8 @@ find_package(backward_ros REQUIRED)
 find_package(depthai 3.12.0 CONFIG REQUIRED)
 ament_auto_find_build_dependencies()
 
-include_directories(include)
+# v2 and v3 bridges share depthai_bridge/ headers; keep v3 first.
+include_directories(include ${depthai_bridge_INCLUDE_DIRS})
 
 set(COMMON_LIB_NAME ${PROJECT_NAME}_common)
 add_library(
@@ -123,7 +124,7 @@ target_link_libraries(
   ${std_srvs_TARGETS}
   ${pluginlib_TARGETS})
 rclcpp_components_register_node(${PROJECT_NAME} PLUGIN
-  "${PROJECT_NAME}::Driver" EXECUTABLE driver)
+  "depthai_ros_driver::Driver" EXECUTABLE driver)
 pluginlib_export_plugin_description_file(${PROJECT_NAME} plugins.xml)
 
 ament_export_targets(${PROJECT_NAME}Targets HAS_LIBRARY_TARGET)
