@@ -45,6 +45,7 @@ StereoParamHandler::StereoParamHandler(std::shared_ptr<rclcpp::Node> node, const
                           {"NEURAL_DEPTH_SMALL", dai::DeviceModelZoo::NEURAL_DEPTH_SMALL},
                           {"NEURAL_DEPTH_NANO", dai::DeviceModelZoo::NEURAL_DEPTH_NANO}};
     declareAndLogParam<bool>("i_use_neural_depth", false);
+    declareAndLogParam<std::string>("i_depth_mode", "");
     declareAndLogParam<int>(ParamNames::LOW_BANDWIDTH_QUALITY, 50);
     declareAndLogParam<int>(ParamNames::LOW_BANDWIDTH_PROFILE, 4);
     declareAndLogParam<int>(ParamNames::LOW_BANDWIDTH_FRAME_FREQ, 30);

@@ -5,8 +5,8 @@
 #include "depthai/device/Device.hpp"
 #include "depthai/pipeline/MessageQueue.hpp"
 #include "depthai/pipeline/Pipeline.hpp"
+#include "depthai/pipeline/node/Align.hpp"
 #include "depthai/pipeline/node/Camera.hpp"
-#include "depthai/pipeline/node/ImageAlign.hpp"
 #include "depthai/pipeline/node/MessageDemux.hpp"
 #include "depthai/pipeline/node/host/RGBD.hpp"
 #include "depthai_bridge/PointCloudConverter.hpp"
@@ -56,7 +56,7 @@ RGBD::RGBD(const std::string& daiNodeName,
     out->link(getInput(static_cast<int>(link_types::RGBDLinkType::rgb)));
     if(platform == dai::Platform::RVC4) {
         if(!aligned) {
-            align = pipeline->create<dai::node::ImageAlign>();
+            align = pipeline->create<dai::node::Align>();
             align->setRunOnHost(ph->getParam<bool>("i_run_align_on_host"));
             stereo->depth.link(align->input);
             out->link(align->inputAlignTo);
@@ -100,7 +100,7 @@ RGBD::RGBD(const std::string& daiNodeName,
                                      true);
     out->link(getInput(static_cast<int>(link_types::RGBDLinkType::rgb)));
     if(!aligned) {
-        align = pipeline->create<dai::node::ImageAlign>();
+        align = pipeline->create<dai::node::Align>();
         align->setRunOnHost(ph->getParam<bool>("i_run_align_on_host"));
         tof->depth.link(align->input);
         out->link(align->inputAlignTo);

@@ -10,6 +10,7 @@
 #include "depthai/pipeline/Pipeline.hpp"
 #include "depthai/pipeline/datatype/AprilTagConfig.hpp"
 #include "depthai/pipeline/datatype/ImgFrame.hpp"
+#include "depthai/pipeline/node/Depth.hpp"
 #include "depthai/properties/ObjectTrackerProperties.hpp"
 #include "depthai/properties/VideoEncoderProperties.hpp"
 #include "rclcpp/qos.hpp"
@@ -40,6 +41,7 @@ dai::ImgFrame::Type parseImageType(const std::string& type);
 dai::TrackerType parseTrackerType(const std::string& type);
 dai::TrackerIdAssignmentPolicy parseTrackerIdAssignmentPolicy(const std::string& policy);
 dai::AprilTagConfig::Family parseAprilTagFamily(const std::string& family);
+dai::node::Depth::Algorithm parseDepthAlgorithm(const std::string& mode);
 rclcpp::QoS makeQos(size_t depth, const std::string& reliability);
 struct VideoEncoderConfig {
     bool enabled = false;

@@ -3,12 +3,15 @@
 #include <algorithm>
 #include <optional>
 #include <stdexcept>
+#include <type_traits>
 
 #include "depthai/capabilities/ImgFrameCapability.hpp"
 #include "depthai/device/DeviceBase.hpp"
 #include "depthai/pipeline/Pipeline.hpp"
 #include "depthai/pipeline/datatype/ADatatype.hpp"
 #include "depthai/pipeline/datatype/ImgFrame.hpp"
+#include "depthai/pipeline/node/Align.hpp"
+#include "depthai/pipeline/node/Depth.hpp"
 #include "depthai/pipeline/node/NeuralDepth.hpp"
 #include "depthai/pipeline/node/StereoDepth.hpp"
 #include "depthai_ros_driver/dai_nodes/nn/nn_helpers.hpp"
@@ -26,6 +29,50 @@
 
 namespace depthai_ros_driver {
 namespace dai_nodes {
+namespace {
+template <typename T, typename = void>
+struct HasDepthStereoPair : std::false_type {};
+template <typename T>
+struct HasDepthStereoPair<T, std::void_t<decltype(std::declval<T&>().setStereoPair(std::declval<dai::StereoPair>()))>> : std::true_type {};
+
+template <typename T, typename = void>
+struct HasDepthRectifiedOutputs : std::false_type {};
+template <typename T>
+struct HasDepthRectifiedOutputs<T, std::void_t<decltype(std::declval<T&>().rectifiedLeft()), decltype(std::declval<T&>().rectifiedRight())>> : std::true_type {
+};
+
+template <typename T>
+void setOptionalStereoPair(T& node, dai::CameraBoardSocket left, dai::CameraBoardSocket right) {
+    if constexpr(HasDepthStereoPair<T>::value) {
+        node.setStereoPair(dai::StereoPair{left, right});
+    } else {
+        (void)node;
+        (void)left;
+        (void)right;
+    }
+}
+
+template <typename T>
+dai::Node::Output& getDepthRectifiedLeft(T& node) {
+    if constexpr(HasDepthRectifiedOutputs<T>::value) {
+        return node.rectifiedLeft();
+    } else {
+        (void)node;
+        throw std::runtime_error("Unified Depth rectifiedLeft output requires a newer depthai-core build.");
+    }
+}
+
+template <typename T>
+dai::Node::Output& getDepthRectifiedRight(T& node) {
+    if constexpr(HasDepthRectifiedOutputs<T>::value) {
+        return node.rectifiedRight();
+    } else {
+        (void)node;
+        throw std::runtime_error("Unified Depth rectifiedRight output requires a newer depthai-core build.");
+    }
+}
+}  // namespace
+
 Stereo::Stereo(const std::string& daiNodeName,
                std::shared_ptr<rclcpp::Node> node,
                std::shared_ptr<dai::Pipeline> pipeline,
@@ -66,7 +113,16 @@ Stereo::Stereo(const std::string& daiNodeName,
     left = std::make_shared<SensorWrapper>(getSocketName(leftSensInfo.socket), node, pipeline, device->getDeviceName(), rsCompat, leftSensInfo.socket, false);
     right =
         std::make_shared<SensorWrapper>(getSocketName(rightSensInfo.socket), node, pipeline, device->getDeviceName(), rsCompat, rightSensInfo.socket, false);
-    if(ph->getParam<bool>("i_use_neural_depth")) {
+    const auto depthMode = ph->getParam<std::string>("i_depth_mode");
+    if(!depthMode.empty()) {
+        const auto algorithm = utils::parseDepthAlgorithm(depthMode);
+        depthNode = pipeline->create<dai::node::Depth>(device);
+        setOptionalStereoPair(*depthNode, leftSensInfo.socket, rightSensInfo.socket);
+        const auto width = static_cast<uint32_t>(ph->getParam<int>(ParamNames::WIDTH));
+        const auto height = static_cast<uint32_t>(ph->getParam<int>(ParamNames::HEIGHT));
+        const auto fps = ph->getParam<float>(ParamNames::FPS);
+        depthNode->build(algorithm, fps, std::make_pair(width, height));
+    } else if(ph->getParam<bool>("i_use_neural_depth")) {
         neuralDepthNode = pipeline->create<dai::node::NeuralDepth>();
         ph->declareParams(neuralDepthNode);
         leftOut = left->getUnderlyingNode()->requestFullResolutionOutput();
@@ -113,10 +169,12 @@ Stereo::Stereo(const std::string& daiNodeName,
     // if not it should be aligned externally by calling align method in pipeline creation
     auto socketID = ph->getSocketID();
     if(aligned) {
-        if(platform == dai::Platform::RVC4) {
-            alignNode = pipeline->create<dai::node::ImageAlign>();
+        if(platform == dai::Platform::RVC4 || depthNode) {
+            alignNode = pipeline->create<dai::node::Align>();
             alignNode->setRunOnHost(ph->getParam<bool>("i_run_align_on_host"));
-            if(ph->getParam<bool>("i_use_neural_depth")) {
+            if(depthNode) {
+                depthNode->depth().link(alignNode->input);
+            } else if(ph->getParam<bool>("i_use_neural_depth")) {
                 neuralDepthNode->depth.link(alignNode->input);
             } else {
                 stereoCamNode->depth.link(alignNode->input);
@@ -124,9 +182,9 @@ Stereo::Stereo(const std::string& daiNodeName,
             alignNode->input.setBlocking(false);
             alignNode->inputAlignTo.setBlocking(false);
         }
-        if(socketID == leftSensInfo.socket) {
+        if(socketID == leftSensInfo.socket && leftOut) {
             leftOut->link(getInput(static_cast<int>(link_types::StereoLinkType::align)));
-        } else if(socketID == rightSensInfo.socket) {
+        } else if(socketID == rightSensInfo.socket && rightOut) {
             rightOut->link(getInput(static_cast<int>(link_types::StereoLinkType::align)));
         } else {
             RCLCPP_DEBUG(getLogger(), "Socket aligned to a different ID: %d, make sure you call align method in pipeline creation", static_cast<int>(socketID));
@@ -172,16 +230,20 @@ void Stereo::setInOut(std::shared_ptr<dai::Pipeline> pipeline) {
         encConf.enabled = lowBandwidth;
 
         if(outputDisparity || lowBandwidth) {
-            if(ph->getParam<bool>("i_use_neural_depth")) {
+            if(depthNode) {
+                stereoPub = setupOutput(pipeline, stereoQName, &depthNode->depth(), ph->getParam<bool>("i_synced"), encConf);
+            } else if(ph->getParam<bool>("i_use_neural_depth")) {
                 stereoPub = setupOutput(pipeline, stereoQName, &neuralDepthNode->disparity, ph->getParam<bool>("i_synced"), encConf);
             } else {
                 stereoPub = setupOutput(pipeline, stereoQName, &stereoCamNode->disparity, ph->getParam<bool>("i_synced"), encConf);
             }
         } else {
-            if(aligned && platform == dai::Platform::RVC4) {
+            if(aligned && (platform == dai::Platform::RVC4 || depthNode)) {
                 stereoPub = setupOutput(pipeline, stereoQName, &alignNode->outputAligned, ph->getParam<bool>("i_synced"), encConf);
             } else {
-                if(ph->getParam<bool>("i_use_neural_depth")) {
+                if(depthNode) {
+                    stereoPub = setupOutput(pipeline, stereoQName, &depthNode->depth(), ph->getParam<bool>("i_synced"), encConf);
+                } else if(ph->getParam<bool>("i_use_neural_depth")) {
                     stereoPub = setupOutput(pipeline, stereoQName, &neuralDepthNode->depth, ph->getParam<bool>("i_synced"), encConf);
                 } else {
                     stereoPub = setupOutput(pipeline, stereoQName, &stereoCamNode->depth, ph->getParam<bool>("i_synced"), encConf);
@@ -198,7 +260,9 @@ void Stereo::setInOut(std::shared_ptr<dai::Pipeline> pipeline) {
         encConf.quality = ph->getParam<int>("i_left_rect_low_bandwidth_quality");
         encConf.enabled = ph->getParam<bool>("i_left_rect_low_bandwidth");
 
-        if(ph->getParam<bool>("i_use_neural_depth")) {
+        if(depthNode) {
+            leftRectPub = setupOutput(pipeline, leftRectQName, &getDepthRectifiedLeft(*depthNode), ph->getParam<bool>("i_left_rect_synced"), encConf);
+        } else if(ph->getParam<bool>("i_use_neural_depth")) {
             leftRectPub = setupOutput(pipeline, leftRectQName, &neuralDepthNode->rectifiedLeft, ph->getParam<bool>("i_left_rect_synced"), encConf);
         } else {
             leftRectPub = setupOutput(pipeline, leftRectQName, &stereoCamNode->rectifiedLeft, ph->getParam<bool>("i_left_rect_synced"), encConf);
@@ -212,7 +276,9 @@ void Stereo::setInOut(std::shared_ptr<dai::Pipeline> pipeline) {
         encConf.frameFreq = ph->getParam<int>("i_right_rect_low_bandwidth_frame_freq");
         encConf.quality = ph->getParam<int>("i_right_rect_low_bandwidth_quality");
         encConf.enabled = ph->getParam<bool>("i_right_rect_low_bandwidth");
-        if(ph->getParam<bool>("i_use_neural_depth")) {
+        if(depthNode) {
+            rightRectPub = setupOutput(pipeline, rightRectQName, &getDepthRectifiedRight(*depthNode), ph->getParam<bool>("i_right_rect_synced"), encConf);
+        } else if(ph->getParam<bool>("i_use_neural_depth")) {
             rightRectPub = setupOutput(pipeline, rightRectQName, &neuralDepthNode->rectifiedRight, ph->getParam<bool>("i_right_rect_synced"), encConf);
         } else {
             rightRectPub = setupOutput(pipeline, rightRectQName, &stereoCamNode->rectifiedRight, ph->getParam<bool>("i_right_rect_synced"), encConf);
@@ -415,23 +481,27 @@ void Stereo::closeQueues() {
 
 void Stereo::link(dai::Node::Input& in, int linkType) {
     if(linkType == static_cast<int>(link_types::StereoLinkType::stereo)) {
-        if(aligned && platform == dai::Platform::RVC4) {
+        if(aligned && (platform == dai::Platform::RVC4 || depthNode)) {
             alignNode->outputAligned.link(in);
+        } else if(depthNode) {
+            depthNode->depth().link(in);
+        } else if(ph->getParam<bool>("i_use_neural_depth")) {
+            neuralDepthNode->depth.link(in);
         } else {
-            if(ph->getParam<bool>("i_use_neural_depth")) {
-                neuralDepthNode->depth.link(in);
-            } else {
-                stereoCamNode->depth.link(in);
-            }
+            stereoCamNode->depth.link(in);
         }
     } else if(linkType == static_cast<int>(link_types::StereoLinkType::left)) {
-        if(ph->getParam<bool>("i_use_neural_depth")) {
+        if(depthNode) {
+            getDepthRectifiedLeft(*depthNode).link(in);
+        } else if(ph->getParam<bool>("i_use_neural_depth")) {
             neuralDepthNode->rectifiedLeft.link(in);
         } else {
             stereoCamNode->rectifiedLeft.link(in);
         }
     } else if(linkType == static_cast<int>(link_types::StereoLinkType::right)) {
-        if(ph->getParam<bool>("i_use_neural_depth")) {
+        if(depthNode) {
+            getDepthRectifiedRight(*depthNode).link(in);
+        } else if(ph->getParam<bool>("i_use_neural_depth")) {
             neuralDepthNode->rectifiedRight.link(in);
         } else {
             stereoCamNode->rectifiedRight.link(in);
@@ -480,7 +550,7 @@ dai::Node::Input& Stereo::getInput(int linkType) {
             return stereoCamNode->right;
         }
     } else if(linkType == static_cast<int>(link_types::StereoLinkType::align)) {
-        if(platform == dai::Platform::RVC2) {
+        if(platform == dai::Platform::RVC2 && !depthNode) {
             // neural depth doesn't work on rvc2
             return stereoCamNode->inputAlignTo;
         } else {

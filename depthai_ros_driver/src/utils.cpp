@@ -61,6 +61,19 @@ dai::AprilTagConfig::Family parseAprilTagFamily(const std::string& family) {
     throw std::invalid_argument("Invalid AprilTag family '" + family + "'. Valid values are TAG_36H11, TAG_25H9, TAG_16H5, TAG_CIR21H7, TAG_STAND41H12.");
 }
 
+dai::node::Depth::Algorithm parseDepthAlgorithm(const std::string& mode) {
+    const auto normalized = getUpperCaseStr(mode);
+    if(normalized == "AUTO") return dai::node::Depth::Algorithm::AUTO;
+    if(normalized == "STEREO") return dai::node::Depth::Algorithm::STEREO;
+    if(normalized == "NEURAL") return dai::node::Depth::Algorithm::NEURAL;
+    if(normalized == "NEURAL_ASSISTED_STEREO") return dai::node::Depth::Algorithm::NEURAL_ASSISTED_STEREO;
+    if(normalized == "TOF") return dai::node::Depth::Algorithm::TOF;
+    if(normalized == "GPU_STEREO") return dai::node::Depth::Algorithm::GPU_STEREO;
+    if(normalized == "TOF_STEREO_FUSION") return dai::node::Depth::Algorithm::TOF_STEREO_FUSION;
+    throw std::invalid_argument("Invalid depth mode '" + mode
+                                + "'. Valid values are AUTO, STEREO, NEURAL, NEURAL_ASSISTED_STEREO, TOF, GPU_STEREO, TOF_STEREO_FUSION.");
+}
+
 rclcpp::QoS makeQos(size_t depth, const std::string& reliability) {
     const auto normalized = getUpperCaseStr(reliability);
     if(normalized == "SENSOR_DATA") {

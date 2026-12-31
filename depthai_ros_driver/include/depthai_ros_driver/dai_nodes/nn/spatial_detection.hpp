@@ -74,7 +74,7 @@ class SpatialDetection : public BaseNode {
         }
         if(degrees) {
             rotatedInput = std::make_unique<nn_helpers::RotatedInput>(pipeline, camNode.getUnderlyingNode(), *spatialNode->neuralNetwork, degrees, true);
-            // RVC2 performs stereo alignment internally. ImageAlign rejects a
+            // RVC2 performs stereo alignment internally. Align rejects a
             // second alignment to the same camera, even for a different NN crop.
             // Keep the depth's own transformation so spatial ROIs can be mapped
             // between the rotated depth and NN crops without resampling depth.

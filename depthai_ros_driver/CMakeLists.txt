@@ -40,7 +40,7 @@ add_library(
   src/param_handlers/feature_tracker_param_handler.cpp
   src/param_handlers/rgbd_param_handler.cpp
   src/param_handlers/vio_param_handler.cpp
-  # src/param_handlers/slam_param_handler.cpp
+  # src/param_handlers/slam_param_handler.cpp (requires depthai built with RTABMAP support)
   src/param_handlers/stereo_param_handler.cpp
   src/param_handlers/thermal_param_handler.cpp
   src/param_handlers/tof_param_handler.cpp
@@ -73,7 +73,7 @@ add_library(
   src/dai_nodes/sensors/thermal.cpp
   src/dai_nodes/sensors/rgbd.cpp
   src/dai_nodes/sensors/vio.cpp
-  # src/dai_nodes/sensors/slam.cpp
+  # src/dai_nodes/sensors/slam.cpp (requires depthai built with RTABMAP support)
   src/dai_nodes/sensors/tof.cpp
   src/dai_nodes/sensors/sync.cpp)
 
@@ -163,6 +163,8 @@ if(BUILD_TESTING AND TEST_DEPTHAI_ROS_DRIVER)
   target_link_libraries(phase2_test ${PROJECT_NAME})
   ament_add_gtest(phase3_test test/Phase3Test.cpp)
   target_link_libraries(phase3_test ${PROJECT_NAME})
+  ament_add_gtest(phase5_test test/Phase5Test.cpp)
+  target_link_libraries(phase5_test ${PROJECT_NAME})
   ament_add_gtest(output_rotation_device_test test/OutputRotationDeviceTest.cpp TIMEOUT 180)
   target_link_libraries(output_rotation_device_test ${PROJECT_NAME})
   ament_add_gtest(driver_lifecycle_test test/DriverLifecycleTest.cpp TIMEOUT 60)

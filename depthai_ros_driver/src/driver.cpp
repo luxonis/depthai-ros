@@ -49,6 +49,8 @@ Driver::Driver(const rclcpp::NodeOptions& options, bool autoStart) : rclcpp::Nod
                 "~/save_pipeline", std::bind(&Driver::savePipelineCB, this, std::placeholders::_1, std::placeholders::_2), rclcpp::ServicesQoS(), srvGroup);
             saveCalibSrv = this->create_service<Trigger>(
                 "~/save_calibration", std::bind(&Driver::saveCalibCB, this, std::placeholders::_1, std::placeholders::_2), rclcpp::ServicesQoS(), srvGroup);
+            setIrEmitterSrv = this->create_service<std_srvs::srv::SetBool>(
+                "~/set_ir_emitter", std::bind(&Driver::setIrEmitterCB, this, std::placeholders::_1, std::placeholders::_2), rclcpp::ServicesQoS(), srvGroup);
 #else
             startSrv = this->create_service<Trigger>("~/start_driver",
                                                      std::bind(&Driver::startCB, this, std::placeholders::_1, std::placeholders::_2),
@@ -66,6 +68,11 @@ Driver::Driver(const rclcpp::NodeOptions& options, bool autoStart) : rclcpp::Nod
                                                          std::bind(&Driver::saveCalibCB, this, std::placeholders::_1, std::placeholders::_2),
                                                          rclcpp::ServicesQoS().get_rmw_qos_profile(),
                                                          srvGroup);
+            setIrEmitterSrv = this->create_service<std_srvs::srv::SetBool>(
+                "~/set_ir_emitter",
+                std::bind(&Driver::setIrEmitterCB, this, std::placeholders::_1, std::placeholders::_2),
+                rclcpp::ServicesQoS().get_rmw_qos_profile(),
+                srvGroup);
 #endif
 
             diagSub =
@@ -288,6 +295,31 @@ void Driver::savePipelineCB(const Trigger::Request::SharedPtr /*req*/, Trigger::
         res->success = false;
         res->message = error.what();
         RCLCPP_ERROR(get_logger(), "Saving pipeline failed: %s", error.what());
+    }
+}
+
+void Driver::setIrEmitterCB(const std_srvs::srv::SetBool::Request::SharedPtr req, std_srvs::srv::SetBool::Response::SharedPtr res) {
+    std::lock_guard<std::recursive_mutex> lock(lifecycleMutex);
+    if(!camRunning || !device || device->isClosed()) {
+        res->success = false;
+        res->message = "Device is not running";
+        return;
+    }
+    try {
+        if(platform == dai::Platform::RVC2 && device->getIrDrivers().empty()) {
+            res->success = false;
+            res->message = "Device has no IR drivers";
+            return;
+        }
+        const float laser = req->data ? ph->getParam<float>("r_laser_dot_intensity") : 0.0f;
+        const float flood = req->data ? ph->getParam<float>("r_floodlight_intensity") : 0.0f;
+        device->setIrLaserDotProjectorIntensity(laser);
+        device->setIrFloodLightIntensity(flood);
+        res->success = true;
+        res->message = req->data ? "IR emitter enabled" : "IR emitter disabled";
+    } catch(const std::exception& error) {
+        res->success = false;
+        res->message = error.what();
     }
 }
 
